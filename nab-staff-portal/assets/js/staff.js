@@ -220,9 +220,9 @@ if ($('docTable')) {
     function showChosen(files) {
       chosen = [].slice.call(files || []); items = []; upList.textContent = '';
       var n = chosen.length;
-      $('dropLabel').textContent = n === 1 ? '1 file ready to upload' : n > 1 ? n + ' files ready to upload' : 'Click to choose files, or drop them here';
+      $('dropLabel').textContent = n === 1 ? 'Uploading 1 file' : n > 1 ? 'Uploading ' + n + ' files' : 'Click to upload files, or drop them here';
       $('docTitle').disabled = n > 1;
-      $('docTitle').placeholder = n > 1 ? 'Each document is named after its file' : 'Document name (optional, taken from the file name)';
+      $('docTitle').placeholder = n > 1 ? 'Each document is named after its file' : 'Document name (optional: type it before picking the file)';
       $('docMsg').textContent = ''; $('docMsg').className = 'form-msg up-msg';
       show(upList, n > 0);
       chosen.forEach(function (f, i) {
@@ -237,10 +237,13 @@ if ($('docTable')) {
       });
       $('docSaveTxt').textContent = n > 1 ? 'Upload ' + n + ' files' : 'Upload';
     }
-    file.addEventListener('change', function () { showChosen(this.files); });
+    // Uploading starts as soon as files are chosen or dropped (no extra click).
+    var uploading = false;
+    function chooseAndUpload(files) { if (uploading) return; showChosen(files); if (chosen.length) upForm.requestSubmit ? upForm.requestSubmit() : upForm.dispatchEvent(new Event('submit', { cancelable: true })); }
+    file.addEventListener('change', function () { chooseAndUpload(this.files); });
     ['dragenter', 'dragover'].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.add('drag'); }); });
     ['dragleave', 'drop'].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.remove('drag'); }); });
-    drop.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files.length) { try { file.files = e.dataTransfer.files; } catch (er) {} showChosen(e.dataTransfer.files); } });
+    drop.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files.length) { try { file.files = e.dataTransfer.files; } catch (er) {} chooseAndUpload(e.dataTransfer.files); } });
     $('docPasteBtn').addEventListener('click', function () { show($('docPasteBox'), $('docPasteBox').hidden); });
 
     /** Same as post(), with upload progress (fetch can't report it). */
@@ -292,15 +295,16 @@ if ($('docTable')) {
     /** Reset the form for the next upload, keeping the per-file results on screen. */
     function resetForm() {
       chosen = []; try { file.value = ''; } catch (er) {}
-      $('dropLabel').textContent = 'Click to choose files, or drop them here';
-      $('docTitle').disabled = false; $('docTitle').value = ''; $('docTitle').placeholder = 'Document name (optional, taken from the file name)';
+      $('dropLabel').textContent = 'Click to upload more files, or drop them here';
+      $('docTitle').disabled = false; $('docTitle').value = ''; $('docTitle').placeholder = 'Document name (optional: type it before picking the file)';
       $('docSaveTxt').textContent = 'Upload';
     }
 
     upForm.addEventListener('submit', function (e) {
       e.preventDefault();
       var msg = $('docMsg'), text = (upForm.elements.text.value || '').trim();
-      if (!chosen.length && !text) { msg.textContent = 'Choose a file first (click the box above), or paste the text.'; msg.className = 'form-msg up-msg bad'; return; }
+      if (uploading) return;
+      if (!chosen.length && !text) { file.click(); return; } // nothing yet: open the file picker
       // Pasted text (no file): one document.
       if (!chosen.length) {
         var fd = new FormData(upForm); fd.delete('file');
@@ -314,6 +318,7 @@ if ($('docTable')) {
       }
       // Files: one after another, so a big or broken file doesn't stop the rest.
       var ids = [], failed = 0, warned = 0, single = chosen.length === 1;
+      uploading = true;
       msg.textContent = ''; msg.className = 'form-msg up-msg';
       function next(i) {
         if (i >= chosen.length) return done();
@@ -335,7 +340,7 @@ if ($('docTable')) {
       }
       function done() {
         var n = chosen.length, ok = ids.length;
-        resetForm(); busy(false);
+        uploading = false; resetForm(); busy(false);
         if (ok === n && !warned) {
           msg.textContent = (n === 1 ? 'Uploaded. ' : 'All ' + n + ' files uploaded. ') + 'You\u2019ll find ' + (n === 1 ? 'it' : 'them') + ' at the top of the list, marked New. The assistant uses ' + (n === 1 ? 'it' : 'them') + ' from the next reply.';
           msg.className = 'form-msg up-msg ok';

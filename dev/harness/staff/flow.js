@@ -15,10 +15,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   const big = { name: 'huge-scan.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(3 * 1024 * 1024, 65) };
   const fx = (n, t) => ({ name: n, mimeType: t, buffer: require('fs').readFileSync(F + n) });
   await m.setInputFiles('#docFile', [fx('policy.txt', 'text/plain'), fx('billing.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), big, fx('faq.pdf', 'application/pdf')]);
-  ok((await m.textContent('#dropLabel')) === '4 files ready to upload', 'several files chosen');
-  ok(await m.locator('#upList .up-item').count() === 4 && (await m.textContent('#upList .up-item.bad .up-st')) === 'Too big', 'chosen files listed, big one flagged before upload');
-  ok((await m.textContent('#docSaveTxt')) === 'Upload 4 files', 'button says how many files');
-  await m.click('#docSave');
+  // Picking the files starts the upload straight away (no Upload click).
+  ok(await m.locator('#upList .up-item').count() === 4 && (await m.textContent('#upList .up-item.bad .up-st')) === 'Too big', 'chosen files listed, big one flagged');
   await m.waitForFunction(() => / of 4 uploaded/.test(document.getElementById('docMsg').textContent) && !document.getElementById('docSave').disabled, null, { timeout: 15000 }).catch(() => {});
   const upMsg = await m.textContent('#docMsg');
   const states = await m.$$eval('#upList .up-st', a => a.map(x => x.textContent));
