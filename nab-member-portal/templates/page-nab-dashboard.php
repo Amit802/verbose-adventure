@@ -209,6 +209,7 @@ $can_self_score = ! ( $saved_score && $score_source === 'account' );
 $budget_url     = nab_get_template_url( 'nab-budget' ); // v1.10.0 Budget Planner page, '#' if not created yet
 $payments_url   = nab_get_template_url( 'nab-payments' ); // v1.11.0 Payment Calendar page, '#' if not created yet
 $networth_url   = nab_get_template_url( 'nab-networth' ); // v1.13.0 Net Worth Calculator page, '#' if not created yet
+$rewards_url    = nab_get_template_url( 'nab-card-rewards' ); // v1.24.0 Card Rewards Checker page, '#' if not created yet
 
 $hour     = (int) current_time( 'G' );
 $greeting = $hour < 12 ? 'Morning' : ( $hour < 17 ? 'Afternoon' : 'Evening' );
@@ -1309,6 +1310,7 @@ var nabQuizData = {
           ['#059669','#d1fae5','trending-up','Credit Score Simulator',   "Simulate 'what-if' scenarios for your credit score range.",                                   $link_sim,     '',     'link'],
           ['#1e40af','#dbeafe','car','Auto Loan Matcher',        'Find auto loan offers from Canadian lenders, powered by LoanConnect.',                       $link_loan,    'new',  'link'],
           ['#7c2d92','#f3e8ff','credit-card','Credit Card Matcher',      'Answer 4 questions and get matched to the best Canadian credit card for your profile.',        $link_cards,   'new',  'link'],
+          ['#b45309','#fef3c7','gem','Card Rewards Checker',     'Add the cards in your wallet and see which one earns the most at any store.',                $rewards_url,  'new',  'link'],
           ['#d97706','#fef3c7','book-open','Credit Education Blog',    'Browse articles and tips on credit rebuilding, read right here on your dashboard.',          null,          '',     'blog'],
           ['#be185d','#fce7f3','file-pen-line','DIY Dispute Letter',  'Download ready-to-use dispute letter templates, available right here on your dashboard.',         null,          '',     'diy' ],
           ['#0f766e','#d1fae5','wallet','Monthly Budget Planner', 'Set a monthly budget for each category and see how your spending compares.', $budget_url, 'new', 'link'],
@@ -1318,7 +1320,7 @@ var nabQuizData = {
         ];
         // icon tiles: one colour per tool
         $card_tones = [ 'Credit Report Access' => 'blue', 'Book a Credit Specialist' => 'orange', 'Credit Dispute Center' => 'indigo', 'NAB AI Chatbot' => 'gold',
-          'Utilization Checker' => 'teal', 'Credit Score Simulator' => 'green', 'Auto Loan Matcher' => 'orange', 'Credit Card Matcher' => 'purple', 'Credit Education Blog' => 'yellow',
+          'Utilization Checker' => 'teal', 'Credit Score Simulator' => 'green', 'Auto Loan Matcher' => 'orange', 'Credit Card Matcher' => 'purple', 'Card Rewards Checker' => 'gold', 'Credit Education Blog' => 'yellow',
           'DIY Dispute Letter' => 'pink', 'Monthly Budget Planner' => 'green', 'Payment Calendar' => 'red', 'Net Worth Calculator' => 'indigo', 'Emergency Fund Planner' => 'teal' ];
         foreach ( $cards as $c ) :
           list( $accent, $iconbg, $icon, $title, $desc, $link, $badge, $action ) = $c;

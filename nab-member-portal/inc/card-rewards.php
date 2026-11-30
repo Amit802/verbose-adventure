@@ -32,6 +32,11 @@ function nab_rewards_checked_date() {
     return apply_filters( 'nab_rewards_checked_date', '2026-11-26' );
 }
 
+/** Rates are re-checked every 3 months (Matthew, Nov 2026), and whenever a bank announces a change. */
+function nab_rewards_next_check_date() {
+    return gmdate( 'Y-m-d', strtotime( nab_rewards_checked_date() . ' +3 months' ) );
+}
+
 /** Spending categories. 'pick' = offered as a "type of store" when a store isn't listed. */
 function nab_rewards_categories() {
     return apply_filters( 'nab_rewards_categories', [
@@ -62,6 +67,8 @@ function nab_rewards_categories() {
  *   choose   member picks some categories: n, max (with a condition), rate, options, note
  *   caps     short note shown when the rate has a spending limit, by category or brand
  *   note     one line shown under the card
+ *   value_note  points cards: what a point is worth and how (shown as an estimate)
+ *   art      card picture colours [ top, bottom, 'dark' for dark text ]
  *   url      the issuer's page the rates came from
  */
 function nab_rewards_cards() {
@@ -69,22 +76,26 @@ function nab_rewards_cards() {
     if ( $cards !== null ) return $cards;
     $cards = apply_filters( 'nab_rewards_cards', [
         'cibc-dividend-vi' => [
+            'art'  => [ '#3A3D42', '#111214' ],
             'name' => 'CIBC Dividend Visa Infinite', 'issuer' => 'CIBC', 'network' => 'visa', 'fee' => 120, 'kind' => 'cash',
             'base' => 1, 'cats' => [ 'grocery' => 4, 'gas' => 4, 'transit' => 2, 'dining' => 2, 'recurring' => 2 ],
             'url'  => 'https://www.cibc.com/en/personal-banking/credit-cards/all-credit-cards/dividend-visa-infinite-card.html',
         ],
         'cibc-dividend' => [
+            'art'  => [ '#9A2333', '#4C0E18' ],
             'name' => 'CIBC Dividend Visa', 'issuer' => 'CIBC', 'network' => 'visa', 'fee' => 0, 'kind' => 'cash',
             'base' => 0.5, 'cats' => [ 'grocery' => 2, 'gas' => 1, 'transit' => 1, 'dining' => 1, 'recurring' => 1 ],
             'url'  => 'https://www.cibc.com/en/personal-banking/credit-cards/all-credit-cards/dividend-visa-card.html',
         ],
         'cibc-costco' => [
+            'art'  => [ '#4A5059', '#1A1D22' ],
             'name' => 'CIBC Costco Mastercard', 'issuer' => 'CIBC', 'network' => 'mastercard', 'fee' => 0, 'kind' => 'cash',
             'base' => 1, 'cats' => [ 'dining' => 3, 'gas' => 2 ], 'brands' => [ 'costco_gas' => 3, 'costco_online' => 2, 'costco' => 1 ],
             'note' => 'No annual fee with a Costco membership.',
             'url'  => 'https://www.cibc.com/en/personal-banking/credit-cards/all-credit-cards/costco-mastercard.html',
         ],
         'simplii-cashback' => [
+            'art'  => [ '#6B3E8F', '#2F1745' ],
             'name' => 'Simplii Financial Cash Back Visa', 'issuer' => 'Simplii Financial', 'network' => 'visa', 'fee' => 0, 'kind' => 'cash',
             'base' => 0.5, 'cats' => [ 'dining' => 4, 'gas' => 1.5, 'grocery' => 1.5, 'drugstore' => 1.5, 'recurring' => 1.5 ],
             'caps' => [
@@ -97,6 +108,7 @@ function nab_rewards_cards() {
             'url'  => 'https://www.simplii.com/en/credit-cards/cash-back-visa.html',
         ],
         'tangerine-moneyback' => [
+            'art'  => [ '#F5922B', '#C2560A' ],
             'name' => 'Tangerine Money-Back Credit Card', 'issuer' => 'Tangerine', 'network' => 'mastercard', 'fee' => 0, 'kind' => 'cash',
             'base' => 0.5,
             'choose' => [
@@ -107,6 +119,7 @@ function nab_rewards_cards() {
             'url'  => 'https://www.tangerine.ca/en/personal/spend/credit-cards/money-back-credit-card',
         ],
         'scotia-momentum-vi' => [
+            'art'  => [ '#B8202C', '#5E0A12' ],
             'name' => 'Scotia Momentum Visa Infinite', 'issuer' => 'Scotiabank', 'network' => 'visa', 'fee' => 120, 'kind' => 'cash',
             'base' => 1, 'cats' => [ 'grocery' => 4, 'recurring' => 4, 'gas' => 2, 'transit' => 2 ],
             'caps' => [
@@ -118,60 +131,71 @@ function nab_rewards_cards() {
             'url'  => 'https://www.scotiabank.com/ca/en/personal/credit-cards/visa/momentum-infinite-card.html',
         ],
         'scotia-momentum-nofee' => [
+            'art'  => [ '#D9434C', '#8E1C24' ],
             'name' => 'Scotia Momentum No-Fee Visa', 'issuer' => 'Scotiabank', 'network' => 'visa', 'fee' => 0, 'kind' => 'cash',
             'base' => 0.5, 'cats' => [ 'grocery' => 1, 'drugstore' => 1, 'gas' => 1, 'transit' => 1, 'recurring' => 1, 'streaming' => 1 ],
             'caps' => array_fill_keys( [ 'grocery', 'drugstore', 'gas', 'transit', 'recurring', 'streaming' ], '1% on up to $15,000 a year in these categories together, then 0.5%.' ),
             'url'  => 'https://www.scotiabank.com/ca/en/personal/credit-cards/visa/momentum-no-fee-card.html',
         ],
         'scotia-gold-amex' => [
+            'art'  => [ '#C9A04A', '#7A5A1C' ],
             'name' => 'Scotiabank Gold American Express', 'issuer' => 'Scotiabank', 'network' => 'amex', 'fee' => 120, 'kind' => 'points', 'unit' => 'Scene+ points', 'cpp' => 1,
             'base' => 1, 'cats' => [ 'grocery' => 5, 'dining' => 5, 'entertainment' => 5, 'gas' => 3, 'transit' => 3, 'streaming' => 3 ],
             'brands' => [ 'sobeys' => 6 ],
             'note' => 'No foreign transaction fees.',
+            'value_note' => 'Estimate: 1,000 Scene+ points = $10 when used at Scene+ partners such as Sobeys or Shell. Other ways to use them can be worth less.',
             'url'  => 'https://www.scotiabank.com/ca/en/personal/credit-cards/american-express/gold-card.html',
         ],
         'td-cashback-vi' => [
+            'art'  => [ '#1D5C3B', '#0A2A1B' ],
             'name' => 'TD Cash Back Visa Infinite', 'issuer' => 'TD', 'network' => 'visa', 'fee' => 139, 'kind' => 'cash',
             'base' => 1, 'cats' => [ 'grocery' => 3, 'gas' => 3, 'transit' => 3, 'recurring' => 3, 'streaming' => 3 ],
             'url'  => 'https://www.td.com/ca/en/personal-banking/products/credit-cards/cash-back/cash-back-visa-infinite-card',
         ],
         'td-cashback' => [
+            'art'  => [ '#2F8F5B', '#15532F' ],
             'name' => 'TD Cash Back Visa', 'issuer' => 'TD', 'network' => 'visa', 'fee' => 0, 'kind' => 'cash',
             'base' => 0.5, 'cats' => [ 'grocery' => 1, 'gas' => 1, 'transit' => 1, 'recurring' => 1, 'streaming' => 1 ],
             'url'  => 'https://www.td.com/ca/en/personal-banking/products/credit-cards/cash-back/cash-back-visa-card',
         ],
         'rbc-cashback' => [
+            'art'  => [ '#1060B8', '#062F66' ],
             'name' => 'RBC Cash Back Mastercard', 'issuer' => 'RBC', 'network' => 'mastercard', 'fee' => 0, 'kind' => 'cash',
             'base' => 0.5, 'cats' => [ 'grocery' => 2, 'gas' => 1, 'transit' => 1 ],
             'url'  => 'https://www.rbcroyalbank.com/credit-cards/cash-back/rbc-cashback-mastercard.html',
         ],
         'amex-cobalt' => [
+            'art'  => [ '#2453C4', '#0B2160' ],
             'name' => 'American Express Cobalt', 'issuer' => 'American Express', 'network' => 'amex', 'fee' => 191.88, 'kind' => 'points', 'unit' => 'Membership Rewards points', 'cpp' => 1,
             'base' => 1, 'cats' => [ 'dining' => 5, 'grocery' => 5, 'streaming' => 3, 'gas' => 2, 'transit' => 2 ],
             'caps' => [
                 'dining'  => '5 points per $1 on up to $2,500 a month in restaurants, groceries and food delivery together, then 1.',
                 'grocery' => '5 points per $1 on up to $2,500 a month in restaurants, groceries and food delivery together, then 1. Counts at stand-alone grocery stores.',
             ],
-            'note' => 'Fee is $15.99 a month. Points counted at 1 cent each (1,000 points = $10 off a purchase).',
+            'note' => 'Fee is $15.99 a month.',
+            'value_note' => 'Estimate: 1,000 points = $10 when used to pay for purchases (Use Points for Purchases). Other ways to use them can be worth more or less.',
             'url'  => 'https://www.americanexpress.com/en-ca/credit-cards/cobalt-card/',
         ],
         'pc-mastercard' => [
+            'art'  => [ '#D3D8DF', '#8E96A2', 'dark' ],
             'name' => 'PC Mastercard', 'issuer' => 'PC Financial', 'network' => 'mastercard', 'fee' => 0, 'kind' => 'points', 'unit' => 'PC Optimum points', 'cpp' => 0.1,
             'base' => 10, 'brands' => [ 'shoppers' => 25 ],
-            'note' => '1,000 PC Optimum points = $1.',
+            'value_note' => 'Estimate: 10,000 PC Optimum points = $10 off at stores that take PC Optimum.',
             'url'  => 'https://www.pcfinancial.ca/en/credit-cards/pc-mastercard/',
         ],
         'pc-world' => [
+            'art'  => [ '#55585E', '#202226' ],
             'name' => 'PC World Mastercard', 'issuer' => 'PC Financial', 'network' => 'mastercard', 'fee' => 0, 'kind' => 'points', 'unit' => 'PC Optimum points', 'cpp' => 0.1,
             'base' => 10, 'brands' => [ 'loblaw' => 20, 'shoppers' => 35 ],
-            'note' => '1,000 PC Optimum points = $1.',
+            'value_note' => 'Estimate: 10,000 PC Optimum points = $10 off at stores that take PC Optimum.',
             'url'  => 'https://www.pcfinancial.ca/en/credit-cards/world-mastercard/',
         ],
         'pc-world-elite' => [
+            'art'  => [ '#262626', '#000000' ],
             'name' => 'PC World Elite Mastercard', 'issuer' => 'PC Financial', 'network' => 'mastercard', 'fee' => 0, 'kind' => 'points', 'unit' => 'PC Optimum points', 'cpp' => 0.1,
             'base' => 10, 'brands' => [ 'loblaw' => 30, 'shoppers' => 45, 'esso' => 20 ],
             'caps' => [ 'esso' => 'At Esso and Mobil you get at least 30 points per litre. We count that as 20 points per $1, at $1.50 a litre.' ],
-            'note' => '1,000 PC Optimum points = $1.',
+            'value_note' => 'Estimate: 10,000 PC Optimum points = $10 off at stores that take PC Optimum.',
             'url'  => 'https://www.pcfinancial.ca/en/credit-cards/world-elite/',
         ],
     ] );

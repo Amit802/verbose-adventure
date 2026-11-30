@@ -1,5 +1,5 @@
 /**
- * NAB Member Portal — Card Rewards Checker (v1.24.0)
+ * NAB Member Portal — Card Rewards Checker (v1.24.0, wallet layout v1.25.0)
  * Data: window.nabRewardsData (printed by templates/page-nab-card-rewards.php).
  * The member's cards are saved with the nab_rewards_save AJAX action; all
  * maths runs here.
@@ -10,8 +10,9 @@
  *   3. the store's category, e.g. groceries
  *   4. the card's base rate
  * Cash cards: amount x rate%. Points cards: amount x points per $1, each
- * point worth cpp cents. A store that only takes some networks (Costco:
- * Mastercard) marks the other cards as not accepted.
+ * point worth cpp cents, always shown as an estimate (Matthew, Nov 2026:
+ * points are not guaranteed cash back). A store that only takes some
+ * networks (Costco: Mastercard) marks the other cards as not accepted.
  * All text from data or the member is set with textContent.
  */
 (function(){
@@ -27,6 +28,9 @@ var CATS = D.cats || {};
 var STORES = D.merchants || [];
 var mine = { cards: (D.mine && D.mine.cards) || [], custom: (D.mine && D.mine.custom) || [] };
 var NET = { visa:'Visa', mastercard:'Mastercard', amex:'Amex' };
+var NET_LONG = { visa:'Visa', mastercard:'Mastercard', amex:'American Express' };
+var SHORT = { grocery:'groceries', dining:'dining', gas:'gas', drugstore:'drugstores', transit:'transit', streaming:'streaming', recurring:'bills', entertainment:'entertainment', home:'home improvement', furniture:'furniture', other:'everything' };
+var BRAND = { loblaw:'Loblaw stores', shoppers:'Shoppers', sobeys:'Sobeys stores', costco_gas:'Costco gas', costco_online:'Costco.ca', costco:'Costco', esso:'Esso and Mobil' };
 
 /* ── Helpers ──────────────────────────────────────────── */
 var cad2 = new Intl.NumberFormat('en-CA', { style:'currency', currency:'CAD', minimumFractionDigits:2, maximumFractionDigits:2 });
@@ -38,12 +42,49 @@ function icon(name, size){ var s = el('span'); s.style.display = 'inline-flex'; 
 function lc(s){ return String(s || '').toLowerCase(); }
 function catLabel(k){ return CATS[k] || CATS.other || 'Everything else'; }
 function fee(v){ return v > 0 ? money(v).replace('.00', '') + ' a year' : 'No annual fee'; }
+function rateText(card, r){ return card.kind === 'points' ? r + 'x' : pct(r); }
+
+/* ── Card picture ─────────────────────────────────────── */
+var NFC = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8.5 7.5a6 6 0 0 1 0 9"/><path d="M12 5a9.5 9.5 0 0 1 0 14"/><path d="M15.5 2.5a13 13 0 0 1 0 19"/></svg>';
+function cardArt(card, size){
+  var art = card.art && card.art.length ? card.art : ['#475467', '#1D2939'];
+  var c = el('div', 'cr-cc' + (size ? ' ' + size : '') + (art[2] === 'dark' ? ' dark' : ''));
+  c.style.setProperty('--c1', art[0]); c.style.setProperty('--c2', art[1]);
+  c.setAttribute('aria-hidden', 'true');
+  var issuer = card.custom ? 'Your card' : card.issuer;
+  var name = card.name;
+  if(!card.custom && name.indexOf(issuer + ' ') === 0) name = name.slice(issuer.length + 1);
+  c.appendChild(el('div', 'cr-cc-issuer', issuer));
+  c.appendChild(el('div', 'cr-cc-name', name));
+  var nfc = el('span', 'cr-cc-nfc'); nfc.innerHTML = NFC; c.appendChild(nfc);
+  c.appendChild(el('div', 'cr-cc-chip'));
+  var bottom = el('div', 'cr-cc-bottom');
+  bottom.appendChild(el('span', 'cr-cc-num', '••••  ••••'));
+  bottom.appendChild(el('span', 'cr-cc-net' + (card.network === 'amex' ? ' amex' : ''), size && card.network === 'amex' ? 'Amex' : (NET_LONG[card.network] || card.network)));
+  c.appendChild(bottom);
+  return c;
+}
+
+/** Short line under a card: its best rates and its base rate, e.g. "4% groceries, gas · 1% base". */
+function summary(card){
+  if(card.custom) return card.base > 0 ? pct(card.base) + ' cash back on everything' : 'No rewards';
+  var by = {};
+  function add(rate, label){ rate = +rate; if(rate <= card.base) return; (by[rate] = by[rate] || []).push(label); }
+  Object.keys(card.brands || {}).forEach(function(b){ add(card.brands[b], 'at ' + (BRAND[b] || b)); });
+  Object.keys(card.cats || {}).forEach(function(k){ add(card.cats[k], SHORT[k] || k); });
+  if(card.choose) add(card.choose.rate, 'in ' + card.choose.n + ' categories you pick');
+  var parts = Object.keys(by).map(Number).sort(function(a, b){ return b - a; }).slice(0, 2).map(function(r){
+    return rateText(card, r) + ' ' + by[r].join(', ');
+  });
+  parts.push(rateText(card, card.base) + ' base');
+  return parts.join(' · ');
+}
 
 /* ── Cards ────────────────────────────────────────────── */
 function ownedIds(){ return mine.cards.map(function(c){ return c.id; }); }
 function cardFor(own){
   if(own.custom){
-    return { id: own.id, name: own.name, issuer: 'Your card', network: own.network, fee: 0, kind:'cash', base: +own.rate || 0, cats:{}, brands:{}, caps:{}, note:'', custom:true };
+    return { id: own.id, name: own.name, issuer: 'Your card', network: own.network, fee: 0, kind:'cash', base: +own.rate || 0, cats:{}, brands:{}, caps:{}, note:'', art: null, custom:true };
   }
   var c = CARDS[own.id]; if(!c) return null;
   var o = {}; for(var k in c) o[k] = c[k];
@@ -59,7 +100,7 @@ function myCards(){
 
 /** What a card earns on this purchase. */
 function earn(card, store, amount){
-  var r = { card: card, ok: true, value: 0, how: '', cap: '' };
+  var r = { card: card, ok: true, value: 0, how: '', cap: '', est: '' };
   if(store.only && store.only.indexOf(card.network) < 0){
     r.ok = false;
     r.how = store.name + ' takes ' + store.only.map(function(n){ return NET[n] || n; }).join(' and ') + ' only.';
@@ -79,13 +120,14 @@ function earn(card, store, amount){
   if(card.kind === 'points'){
     var pts = amount * rate, cpp = +card.cpp || 1;
     r.value = pts * cpp / 100;
-    var worth = cpp === 1 ? '1 point = 1 cent' : int0.format(Math.round(100 / cpp)) + ' points = $1';
-    r.how = rate + ' ' + (card.unit || 'points') + ' per $1 on ' + where + ': ' + int0.format(Math.round(pts)) + ' points, worth about ' + money(r.value) + ' (' + worth + ').';
+    r.points = true;
+    r.how = rate + ' ' + (card.unit || 'points') + ' per $1 on ' + where + ': ' + int0.format(Math.round(pts)) + ' points, worth about ' + money(r.value) + '.';
+    r.est = card.valueNote || 'Points value is an estimate and depends on how you use them.';
   } else {
     r.value = amount * rate / 100;
     r.how = rate > 0 ? pct(rate) + ' cash back on ' + where + ': ' + money(amount) + ' x ' + pct(rate) + ' = ' + money(r.value) + '.' : 'This card earns no rewards.';
   }
-  if(ch && !picks.length && !card.preview) r.how += ' Choose your 2% categories above to include them.';
+  if(ch && !picks.length && !card.preview) r.how += ' Choose your 2% categories under the card to include them.';
   return r;
 }
 function byValue(a, b){ if(a.ok !== b.ok) return a.ok ? -1 : 1; return (b.value - a.value) || ((a.card.fee || 0) - (b.card.fee || 0)); }
@@ -111,54 +153,79 @@ function save(){
   }, 400);
 }
 
-/* ── Your cards ───────────────────────────────────────── */
+/* ── Wallet ───────────────────────────────────────────── */
+var openPicks = {}; // Tangerine: category chips shown for these cards
 function renderMine(){
   var box = $('crMine'); box.textContent = '';
   var list = myCards();
-  if(!list.length){
-    box.appendChild(el('div', 'cr-mine-empty', 'You haven\'t added any cards yet. Tap "Add a card" and pick the cards in your wallet.'));
-    return;
-  }
+  $('crCount').innerHTML = '';
+  var cnt = $('crCount');
+  if(list.length){ var b = el('b', '', String(list.length)); cnt.appendChild(b); cnt.appendChild(document.createTextNode(list.length === 1 ? ' card' : ' cards')); }
   list.forEach(function(card){
-    var row = el('div', 'cr-own');
-    var top = el('div', 'cr-own-top');
-    var txt = el('div', 'cr-own-txt');
-    txt.appendChild(el('div', 'cr-own-name', card.name));
-    var meta = el('div', 'cr-own-meta');
-    meta.appendChild(el('span', 'cr-net', NET[card.network] || card.network));
-    meta.appendChild(document.createTextNode(card.custom ? (card.base > 0 ? pct(card.base) + ' cash back on everything' : 'No rewards') : fee(card.fee)));
-    txt.appendChild(meta);
-    var x = el('button', 'cr-x'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + card.name); x.appendChild(icon('x', 16));
-    x.addEventListener('click', function(){
-      if(card.custom) mine.custom = mine.custom.filter(function(c){ return c.id !== card.id; });
-      else mine.cards = mine.cards.filter(function(c){ return c.id !== card.id; });
-      renderAll(); save();
-    });
-    top.appendChild(txt); top.appendChild(x); row.appendChild(top);
+    var slot = el('div', 'cr-slot');
+    slot.appendChild(cardArt(card));
+    slot.appendChild(el('div', 'cr-slot-name', card.name));
+    slot.appendChild(el('div', 'cr-slot-sum', summary(card)));
+    var meta = el('div', 'cr-slot-sum', card.custom ? 'Added by you' : fee(card.fee));
+    slot.appendChild(meta);
     if(card.choose){
       var ch = card.choose, wrap = el('div', 'cr-picks');
-      wrap.appendChild(el('div', 'cr-picks-l', ch.note || ('Pick your ' + ch.n + ' categories.')));
-      var chips = el('div', 'cr-chips'); chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Your ' + pct(ch.rate) + ' categories');
+      var open = !card.picks.length || openPicks[card.id];
+      var line = el('div', 'cr-picks-l');
+      line.appendChild(document.createTextNode(card.picks.length ? 'Your ' + pct(ch.rate) + ' categories: ' + card.picks.map(catLabel).join(', ') + '. ' : 'Pick your ' + pct(ch.rate) + ' categories so we can include them. '));
+      var tog = el('button', 'cr-link', open ? (card.picks.length ? 'Done' : '') : 'Change'); tog.type = 'button';
+      tog.setAttribute('aria-expanded', open ? 'true' : 'false');
+      tog.addEventListener('click', function(){ openPicks[card.id] = !open; renderMine(); });
+      if(tog.textContent) line.appendChild(tog);
+      wrap.appendChild(line);
+      if(open) wrap.appendChild(el('div', 'cr-picks-l', ch.note || ''));
+      var chips = el('div', 'cr-chips'); chips.hidden = !open; chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Your ' + pct(ch.rate) + ' categories');
       ch.options.forEach(function(opt){
         var on = card.picks.indexOf(opt) > -1;
-        var b = el('button', 'cr-chip', catLabel(opt)); b.type = 'button'; b.setAttribute('aria-pressed', on ? 'true' : 'false');
-        b.addEventListener('click', function(){
+        var cb = el('button', 'cr-chip', catLabel(opt)); cb.type = 'button'; cb.setAttribute('aria-pressed', on ? 'true' : 'false');
+        cb.addEventListener('click', function(){
           var own = mine.cards.filter(function(c){ return c.id === card.id; })[0]; if(!own) return;
           own.picks = own.picks || [];
           var i = own.picks.indexOf(opt);
           if(i > -1) own.picks.splice(i, 1);
           else { if(own.picks.length >= (ch.max || ch.n)) own.picks.shift(); own.picks.push(opt); }
-          renderAll(); save();
+          openPicks[card.id] = true; renderAll(); save();
         });
-        chips.appendChild(b);
+        chips.appendChild(cb);
       });
-      wrap.appendChild(chips); row.appendChild(wrap);
+      wrap.appendChild(chips); slot.appendChild(wrap);
     }
-    box.appendChild(row);
+    var act = el('div', 'cr-slot-act');
+    if(card.url){ var a = el('a', 'cr-link', 'Card details'); a.href = card.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; act.appendChild(a); }
+    var x = el('button', 'cr-link danger', 'Remove'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + card.name);
+    x.addEventListener('click', function(){
+      if(card.custom) mine.custom = mine.custom.filter(function(c){ return c.id !== card.id; });
+      else mine.cards = mine.cards.filter(function(c){ return c.id !== card.id; });
+      renderAll(); save();
+    });
+    act.appendChild(x); slot.appendChild(act);
+    box.appendChild(slot);
   });
+  var add = el('button', 'cr-add'); add.type = 'button'; add.id = 'crAddTile';
+  var plus = el('span', 'cr-add-plus'); plus.appendChild(icon('plus', 24)); add.appendChild(plus);
+  add.appendChild(el('span', '', list.length ? 'Add another card' : 'Add your first card'));
+  add.addEventListener('click', openPicker);
+  var slot2 = el('div', 'cr-slot'); slot2.appendChild(add);
+  if(!list.length) slot2.appendChild(el('div', 'cr-slot-sum', 'Pick the cards in your wallet from our list of Canadian cards.'));
+  box.appendChild(slot2);
 }
 
-/* ── Card picker ──────────────────────────────────────── */
+/* ── Add a card (dialog) ──────────────────────────────── */
+var lastFocus = null;
+function openPicker(){
+  lastFocus = document.activeElement;
+  $('crPicker').hidden = false; document.body.style.overflow = 'hidden';
+  $('crCardSearch').value = ''; renderList(); $('crCardSearch').focus();
+}
+function closePicker(){
+  $('crPicker').hidden = true; document.body.style.overflow = '';
+  if(lastFocus && document.body.contains(lastFocus)) lastFocus.focus(); else $('crAddBtn').focus();
+}
 function renderList(){
   var q = lc($('crCardSearch').value).trim(), have = ownedIds(), box = $('crList');
   box.textContent = '';
@@ -170,26 +237,26 @@ function renderList(){
   ids.forEach(function(id){
     var c = CARDS[id], owned = have.indexOf(id) > -1;
     var row = el('div', 'cr-opt'); row.setAttribute('role', 'listitem');
-    var txt = el('div', 'cr-own-txt');
-    txt.appendChild(el('div', 'cr-own-name', c.name));
-    var meta = el('div', 'cr-own-meta'); meta.appendChild(el('span', 'cr-net', NET[c.network] || c.network)); meta.appendChild(document.createTextNode(c.issuer + ' · ' + fee(c.fee)));
-    txt.appendChild(meta);
+    row.appendChild(cardArt(c, 'mini'));
+    var txt = el('div', 'cr-opt-txt');
+    txt.appendChild(el('div', 'cr-opt-name', c.name));
+    txt.appendChild(el('div', 'cr-opt-meta', summary(c)));
+    txt.appendChild(el('div', 'cr-opt-meta', c.issuer + ' · ' + (NET[c.network] || c.network) + ' · ' + fee(c.fee)));
     var b = el('button', 'cr-btn cr-btn-sm', owned ? 'Added' : 'Add'); b.type = 'button'; b.disabled = owned;
     if(owned) b.insertBefore(icon('check', 14), b.firstChild);
     b.setAttribute('aria-label', (owned ? 'Already added: ' : 'Add ') + c.name);
     b.addEventListener('click', function(){
       if(ownedIds().indexOf(id) > -1) return;
       mine.cards.push({ id:id, picks:[] });
-      renderAll(); save();
+      renderAll(); save(); renderList();
     });
     row.appendChild(txt); row.appendChild(b); box.appendChild(row);
   });
 }
-$('crAddBtn').addEventListener('click', function(){
-  var p = $('crPicker'), open = p.hidden;
-  p.hidden = !open; this.setAttribute('aria-expanded', open ? 'true' : 'false');
-  if(open){ renderList(); $('crCardSearch').focus(); }
-});
+$('crAddBtn').addEventListener('click', openPicker);
+$('crPickerClose').addEventListener('click', closePicker);
+$('crPicker').addEventListener('mousedown', function(e){ if(e.target === this) closePicker(); });
+document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && !$('crPicker').hidden) closePicker(); });
 $('crCardSearch').addEventListener('input', renderList);
 $('crCustom').addEventListener('submit', function(e){
   e.preventDefault();
@@ -200,14 +267,14 @@ $('crCustom').addEventListener('submit', function(e){
   if(mine.custom.length >= 5){ err.textContent = 'You can add up to 5 cards that aren\'t on the list.'; return; }
   mine.custom.push({ id:'custom-new-' + Date.now(), name:name.slice(0, 60), network:f.network.value, rate:Math.round(rate * 100) / 100 });
   f.name.value = ''; f.rate.value = '';
-  renderAll(); save();
+  renderAll(); save(); closePicker();
 });
 
 /* ── Store search ─────────────────────────────────────── */
 var storeIn = $('crStore'), sug = $('crSuggest'), catSel = $('crCat'), amountIn = $('crAmount');
 var active = -1, shown = [];
 function findStore(name){ var n = lc(name).trim(); if(!n) return null; for(var i = 0; i < STORES.length; i++){ if(lc(STORES[i].name) === n) return STORES[i]; } return null; }
-function closeSug(){ sug.hidden = true; storeIn.setAttribute('aria-expanded', 'false'); active = -1; }
+function closeSug(){ sug.hidden = true; storeIn.setAttribute('aria-expanded', 'false'); storeIn.removeAttribute('aria-activedescendant'); active = -1; }
 function pickStore(s){ storeIn.value = s.name; catSel.value = s.cat; closeSug(); update(); }
 function renderSug(){
   var q = lc(storeIn.value).trim();
@@ -256,18 +323,21 @@ function currentStore(){
   var typed = storeIn.value.trim();
   return { name: typed || catLabel(cat), cat:cat, brand:'', only:null, tip: cat === 'recurring' ? 'Bill rates only count when the bill is charged to your card automatically every month.' : '' };
 }
-function rankRow(r, pos, opts){
+function rankRow(r, opts){
   var li = el('li', 'cr-row' + (opts.best ? ' best' : '') + (r.ok ? '' : ' no'));
-  li.appendChild(el('span', 'cr-pos', r.ok ? String(pos) : '-'));
+  li.appendChild(cardArt(r.card, 'mini'));
   var mid = el('div');
-  mid.appendChild(el('div', 'cr-row-name', r.card.name));
-  if(opts.meta) mid.appendChild(el('div', 'cr-own-meta', opts.meta));
+  var nm = el('div', 'cr-row-name', r.card.name);
+  if(opts.best) nm.appendChild(el('span', 'cr-badge', 'Best'));
+  mid.appendChild(nm);
+  if(opts.meta) mid.appendChild(el('div', 'cr-opt-meta', opts.meta));
   mid.appendChild(el('div', 'cr-row-how', r.how));
+  if(r.est) mid.appendChild(el('div', 'cr-row-est', r.est));
   if(r.cap) mid.appendChild(el('div', 'cr-row-cap', r.cap));
   if(opts.actions){ mid.appendChild(opts.actions); }
   li.appendChild(mid);
   var v = el('div', 'cr-row-v' + (opts.more ? ' more' : ''));
-  if(r.ok){ v.textContent = money(r.value); if(opts.vsub) v.appendChild(el('small', '', opts.vsub)); }
+  if(r.ok){ v.textContent = (r.points ? '~' : '') + money(r.value); if(opts.vsub) v.appendChild(el('small', '', opts.vsub)); else if(r.points) v.appendChild(el('small', '', 'in points')); }
   else { v.textContent = 'Not taken'; }
   li.appendChild(v);
   return li;
@@ -290,29 +360,34 @@ function update(){
   amount = Math.round(amount * 100) / 100;
   var store = currentStore();
   var ranked = myCards().map(function(c){ return earn(c, store, amount); }).sort(byValue);
-  var best = ranked.filter(function(r){ return r.ok; })[0] || null;
+  var okList = ranked.filter(function(r){ return r.ok; });
+  var best = okList[0] || null;
 
   // Hero
   if(!ranked.length){
     hero.appendChild(el('div', 'cr-hero-l', 'Your best card at ' + store.name));
     hero.appendChild(el('div', 'cr-hero-card', 'Add your cards first'));
-    hero.appendChild(el('div', 'cr-hero-empty', 'Add the credit cards you have in step 1. Then we\'ll show which one to use for ' + money(amount) + ' at ' + store.name + '.'));
+    hero.appendChild(el('div', 'cr-hero-empty', 'Add the credit cards in your wallet in step 1. Then we\'ll show which one to use for ' + money(amount) + ' at ' + store.name + '.'));
   } else if(!best){
     hero.appendChild(el('div', 'cr-hero-l', 'Your best card at ' + store.name));
     hero.appendChild(el('div', 'cr-hero-card', 'None of your cards are taken here'));
     hero.appendChild(el('div', 'cr-hero-empty', ranked[0].how + ' You could pay with debit, or see the cards below.'));
   } else {
-    hero.appendChild(el('div', 'cr-hero-l', 'Use this card at ' + store.name));
-    hero.appendChild(el('div', 'cr-hero-card', best.card.name));
-    var v = el('div', 'cr-hero-v', money(best.value)); v.appendChild(el('small', '', 'back on ' + money(amount)));
+    var top = el('div', 'cr-hero-top');
+    top.appendChild(cardArt(best.card, 'mid'));
+    var tt = el('div');
+    tt.appendChild(el('div', 'cr-hero-l', 'Use this card at ' + store.name));
+    tt.appendChild(el('div', 'cr-hero-card', best.card.name));
+    top.appendChild(tt); hero.appendChild(top);
+    var v = el('div', 'cr-hero-v', (best.points ? '~' : '') + money(best.value));
+    v.appendChild(el('small', '', (best.points ? 'in points on ' : 'back on ') + money(amount)));
     hero.appendChild(v);
     hero.appendChild(el('div', 'cr-hero-how', best.how));
+    if(best.est) hero.appendChild(el('div', 'cr-hero-est', best.est));
     if(best.cap) hero.appendChild(el('div', 'cr-hero-how', best.cap));
-    var okCount = ranked.filter(function(r){ return r.ok; }).length;
-    if(okCount > 1){
-      var second = ranked.filter(function(r){ return r.ok; })[1];
-      var diff = best.value - second.value;
-      hero.appendChild(el('div', 'cr-hero-foot', diff > 0.004 ? 'That\'s ' + money(diff) + ' more than your next best card, the ' + second.card.name + '.' : 'Your ' + second.card.name + ' earns the same here.'));
+    if(okList.length > 1){
+      var second = okList[1], diff = best.value - second.value;
+      hero.appendChild(el('div', 'cr-hero-foot', diff > 0.004 ? 'That\'s about ' + money(diff) + ' more than your next best card, the ' + second.card.name + '.' : 'Your ' + second.card.name + ' earns about the same here.'));
     }
   }
   if(store.tip) hero.appendChild(tipBox(store.tip));
@@ -322,8 +397,7 @@ function update(){
   if(ranked.length > 1 || (ranked.length === 1 && !best)){
     rankCard.hidden = false;
     $('crRankSub').textContent = money(amount) + ' at ' + store.name + ', best first';
-    var pos = 0;
-    ranked.forEach(function(r, i){ if(r.ok) pos++; list.appendChild(rankRow(r, pos, { best: i === 0 && r.ok })); });
+    ranked.forEach(function(r, i){ list.appendChild(rankRow(r, { best: i === 0 && r.ok && okList.length > 1 })); });
   } else {
     rankCard.hidden = true;
   }
@@ -350,9 +424,9 @@ function update(){
     $('crMoreSub').textContent = best ? 'Compared with your ' + best.card.name + ' for ' + money(amount) + ' at ' + store.name : 'Cards on our list that are taken at ' + store.name;
   }
   if(!others.length){
-    box.appendChild(el('li', 'cr-mine-empty', best ? 'Your ' + best.card.name + ' is already one of the best cards on our list for this purchase.' : 'No card on our list earns rewards here.'));
+    box.appendChild(el('li', 'cr-empty', best ? 'Your ' + best.card.name + ' is already one of the best cards on our list for this purchase.' : 'No card on our list earns rewards here.'));
   }
-  others.forEach(function(r, i){
+  others.forEach(function(r){
     var acts = el('div', 'cr-row-act');
     if(r.card.url){ var a = el('a', 'cr-link', 'See card details'); a.href = r.card.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; acts.appendChild(a); }
     if(r.card.apply){
@@ -361,8 +435,8 @@ function update(){
       acts.appendChild(ap); acts.appendChild(el('span', 'cr-paid', 'Paid link'));
     }
     var meta = r.card.issuer + ' · ' + fee(r.card.fee);
-    var vsub = best ? '+' + money(r.value - best.value) + ' more' : 'back';
-    box.appendChild(rankRow(r, i + 1, { meta: meta, actions: acts, more: !!best, vsub: vsub }));
+    var vsub = best ? '+' + money(r.value - best.value) + ' more' : (r.points ? 'in points' : 'back');
+    box.appendChild(rankRow(r, { meta: meta, actions: acts, more: !!best, vsub: vsub }));
   });
   $('crDisclose').hidden = !anyPaid;
   moreCard.hidden = false;
@@ -370,7 +444,6 @@ function update(){
 
 function renderAll(){
   renderMine();
-  if(!$('crPicker').hidden) renderList();
   update();
 }
 renderAll();

@@ -8,6 +8,7 @@ const U = 'http://127.0.0.1:8092/page/nab-card-rewards';
   await p.goto(U, { waitUntil: 'networkidle' });
   const read = async () => p.evaluate(() => ({
     hero: crHero.innerText.replace(/\s+/g, ' ').trim(),
+    art: document.querySelectorAll('#crMine .cr-cc').length,
     rank: [...document.querySelectorAll('#crRank .cr-row')].map(r => r.querySelector('.cr-row-name').textContent + ' ' + r.querySelector('.cr-row-v').textContent),
     moreTitle: crMoreTitle.textContent,
     more: [...document.querySelectorAll('#crMore > li')].map(r => r.innerText.replace(/\s+/g, ' ').slice(0, 110)),
@@ -16,17 +17,21 @@ const U = 'http://127.0.0.1:8092/page/nab-card-rewards';
   const store = async (name, amount) => { await p.fill('#crStore', ''); await p.click(`#crPopular [data-store="${name}"]`).catch(async () => { await p.fill('#crStore', name); await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); }); if (amount) await p.fill('#crAmount', String(amount)); await p.waitForTimeout(250); };
   console.log('empty', await read());
 
-  await p.click('#crAddBtn');
+  await p.click('#crAddTile');
+  console.log('dialog open:', await p.isVisible('#crPicker'), '| list:', await p.$$eval('#crList .cr-opt', a => a.length));
   for (const q of ['TD Cash Back Visa', 'Cobalt', 'PC World Elite', 'Tangerine']) {
     await p.fill('#crCardSearch', q); await p.waitForTimeout(100);
     await p.click('#crList .cr-opt >> nth=0 >> button');
   }
-  // Tangerine: choose groceries as a 2% category
-  await p.click('.cr-own:has-text("Tangerine") .cr-chip:has-text("Groceries")');
-  // A card that is not on the list
+  await p.screenshot({ path: __dirname + '/shots/cr-dialog.png' });
+  // A card that is not on the list (closes the dialog)
   await p.fill('#crCustom [name=name]', 'Home Trust Secured Visa'); await p.fill('#crCustom [name=rate]', '0'); await p.click('#crCustom button[type=submit]');
+  console.log('dialog closed:', !(await p.isVisible('#crPicker')));
+  // Tangerine: choose groceries as a 2% category
+  await p.click('.cr-slot:has-text("Tangerine") .cr-chip:has-text("Groceries")');
   await p.waitForTimeout(900);
-  console.log('saved:', await p.textContent('#crSaved'), '| my cards:', await p.$$eval('.cr-own .cr-own-name', a => a.map(x => x.textContent)));
+  console.log('saved:', await p.textContent('#crSaved'), '| count:', await p.textContent('#crCount'), '| my cards:', await p.$$eval('.cr-slot .cr-slot-name', a => a.map(x => x.textContent)));
+  console.log('summaries:', await p.$$eval('.cr-slot .cr-slot-sum:nth-of-type(1)', a => a.map(x => x.textContent)));
 
   await p.fill('#crStore', 'loblaws'); await p.waitForTimeout(150);
   console.log('suggest', await p.$$eval('#crSuggest button', a => a.map(x => x.textContent)));
@@ -44,10 +49,12 @@ const U = 'http://127.0.0.1:8092/page/nab-card-rewards';
 
   // Reload: cards and the Tangerine choice come back from the account
   await p.goto(U, { waitUntil: 'networkidle' });
-  console.log('after reload', await p.$$eval('.cr-own .cr-own-name', a => a.map(x => x.textContent)), '| tangerine picks', await p.$$eval('.cr-own:has-text("Tangerine") .cr-chip[aria-pressed=true]', a => a.map(x => x.textContent)));
-  await p.click('.cr-own:has-text("Cobalt") .cr-x'); await p.waitForTimeout(900);
+  console.log('after reload', await p.$$eval('.cr-slot .cr-slot-name', a => a.map(x => x.textContent)), '| tangerine picks', await p.$$eval('.cr-slot:has-text("Tangerine") .cr-chip[aria-pressed=true]', a => a.map(x => x.textContent)));
+  await p.click('.cr-slot:has-text("Cobalt") .cr-link.danger'); await p.waitForTimeout(900);
   await p.goto(U, { waitUntil: 'networkidle' });
-  console.log('after remove', await p.$$eval('.cr-own .cr-own-name', a => a.map(x => x.textContent)));
+  console.log('after remove', await p.$$eval('.cr-slot .cr-slot-name', a => a.map(x => x.textContent)));
+  // Dialog: Escape closes it
+  await p.click('#crAddBtn'); await p.keyboard.press('Escape'); console.log('escape closes:', !(await p.isVisible('#crPicker')));
   console.log('sidebar active:', await p.evaluate(() => { const a = document.querySelector('.nab-sidebar .active, .nab-nav-item.active, [aria-current="page"]'); return a ? a.textContent.trim() : 'none'; }));
 
   const m = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
