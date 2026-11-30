@@ -13,15 +13,16 @@ $docs   = array_map( 'nab_staff_doc_view', nab_staff_docs() );
   <div class="card">
     <?php if ( $manage ) : ?>
     <form id="docUpload" class="upload" enctype="multipart/form-data" data-max="<?php echo (int) nab_staff_doc_max_bytes(); ?>" data-max-label="<?php echo esc_attr( nab_staff_doc_size_label( nab_staff_doc_max_bytes() ) ); ?>">
-      <label class="drop" for="docFile"><svg class="i" viewBox="0 0 24 24" style="width:26px;height:26px;color:var(--brand)"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M20 16v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3"/></svg><b id="dropLabel">Click to choose files</b><span>PDF, Word (.docx) or text, up to <?php echo esc_html( nab_staff_doc_size_label( nab_staff_doc_max_bytes() ) ); ?> each. You can pick several at once.</span></label>
+      <label class="drop" for="docFile"><svg class="i" viewBox="0 0 24 24" style="width:26px;height:26px;color:var(--brand)"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M20 16v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3"/></svg><b id="dropLabel">Click to choose files, or drop them here</b><span>PDF, Word (.docx) or text, up to <?php echo esc_html( nab_staff_doc_size_label( nab_staff_doc_max_bytes() ) ); ?> each. You can pick several at once.</span></label>
       <input type="file" id="docFile" name="file" accept=".pdf,.docx,.txt" multiple hidden>
+      <ul class="up-list" id="upList" aria-live="polite" hidden></ul>
       <div class="row upload-row">
         <input class="in" name="title" id="docTitle" placeholder="Document name (optional, taken from the file name)">
-        <button class="btn primary" type="submit" id="docSave">Upload</button>
+        <button class="btn primary" type="submit" id="docSave"><span class="spin" aria-hidden="true" hidden></span><span id="docSaveTxt">Upload</span></button>
         <button class="btn" type="button" id="docPasteBtn">Or paste text</button>
       </div>
       <div id="docPasteBox" hidden><textarea class="in" name="text" style="min-height:140px;margin-top:10px" placeholder="Paste the policy or template text here"></textarea></div>
-      <p class="form-msg" id="docMsg" role="status"></p>
+      <p class="form-msg up-msg" id="docMsg" role="status"></p>
     </form>
     <?php endif; ?>
     <div class="search" style="max-width:420px;margin-bottom:6px"><input class="in" id="docSearch" placeholder="Search documents"></div>
