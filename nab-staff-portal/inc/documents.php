@@ -171,7 +171,9 @@ function nab_staff_doc_upload() {
     $msg = $text === ''
         ? 'Saved. We could not read any text from this file (it may be a scanned PDF), so please open it and paste the text in, or the assistant won\'t be able to use it.'
         : 'Saved. The assistant will use it from the next reply.';
-    return [ 'message' => $msg, 'doc' => nab_staff_doc_view( get_post( $id ) ), 'noText' => $text === '' ];
+    $doc = nab_staff_doc_view( get_post( $id ) );
+    $doc['fileUrl'] = $doc['hasFile'] ? nab_staff_doc_file_url( $id ) : '';
+    return [ 'message' => $msg, 'doc' => $doc, 'noText' => $text === '' ];
 }
 
 function nab_staff_doc_get_text( $id ) {
