@@ -201,19 +201,57 @@ if ($('lookupForm')) {
 if ($('docTable')) {
   var file = $('docFile');
   if (file) {
-    file.addEventListener('change', function () { $('dropLabel').textContent = this.files[0] ? this.files[0].name : 'Click to choose a file'; });
+    var upForm = $('docUpload');
+    var maxBytes = parseInt(upForm.dataset.max, 10) || 10485760, maxLabel = upForm.dataset.maxLabel || '10 MB';
+    file.addEventListener('change', function () {
+      var n = this.files.length;
+      $('dropLabel').textContent = n === 1 ? this.files[0].name : n > 1 ? n + ' files chosen' : 'Click to choose files';
+      $('docTitle').disabled = n > 1;
+      $('docTitle').placeholder = n > 1 ? 'Each document is named after its file' : 'Document name (optional, taken from the file name)';
+    });
     $('docPasteBtn').addEventListener('click', function () { show($('docPasteBox'), $('docPasteBox').hidden); });
-    $('docUpload').addEventListener('submit', function (e) {
+    upForm.addEventListener('submit', function (e) {
       e.preventDefault();
-      var fd = new FormData(this), msg = $('docMsg');
-      if (!file.files[0] && !(fd.get('text') || '').trim()) { msg.textContent = 'Choose a file, or paste the text.'; msg.className = 'form-msg bad'; return; }
-      if (!file.files[0]) fd.delete('file');
-      $('docSave').disabled = true; msg.textContent = 'Uploading…'; msg.className = 'form-msg';
-      post('doc_upload', fd).then(function (d) {
-        msg.textContent = d.message; msg.className = 'form-msg ' + (d.noText ? 'bad' : 'ok');
-        setTimeout(function () { location.reload(); }, d.noText ? 2600 : 900);
-      }).catch(function (e) { msg.textContent = e.message; msg.className = 'form-msg bad'; })
-        .then(function () { $('docSave').disabled = false; });
+      var msg = $('docMsg'), files = [].slice.call(file.files), text = (upForm.elements.text.value || '').trim();
+      if (!files.length && !text) { msg.textContent = 'Choose a file, or paste the text.'; msg.className = 'form-msg bad'; return; }
+      // Pasted text (no file): one document, as before.
+      if (!files.length) {
+        var fd = new FormData(upForm); fd.delete('file');
+        $('docSave').disabled = true; msg.textContent = 'Saving…'; msg.className = 'form-msg';
+        post('doc_upload', fd).then(function (d) {
+          msg.textContent = d.message; msg.className = 'form-msg ok';
+          setTimeout(function () { location.reload(); }, 900);
+        }).catch(function (er) { msg.textContent = er.message; msg.className = 'form-msg bad'; })
+          .then(function () { $('docSave').disabled = false; });
+        return;
+      }
+      // One or more files: upload them one after another, so a big or broken file doesn't stop the rest.
+      var done = 0, failed = [], noText = [], single = files.length === 1;
+      $('docSave').disabled = true; msg.className = 'form-msg';
+      function next(i) {
+        if (i >= files.length) return finish();
+        var f = files[i];
+        msg.textContent = single ? 'Uploading…' : 'Uploading ' + (i + 1) + ' of ' + files.length + ': ' + f.name + '…';
+        if (f.size > maxBytes) { failed.push(f.name + ': bigger than ' + maxLabel + '. Save it smaller, or paste the text.'); return next(i + 1); }
+        var fd = new FormData();
+        fd.append('file', f, f.name);
+        if (single) fd.append('title', $('docTitle').value);
+        post('doc_upload', fd).then(function (d) { done++; if (d.noText) noText.push(f.name); },
+          function (er) { failed.push(f.name + ': ' + (er.message.indexOf('Something went wrong') === 0 ? 'the website refused it. It may be too big for the server (' + maxLabel + ').' : er.message)); })
+          .then(function () { next(i + 1); });
+      }
+      function finish() {
+        $('docSave').disabled = false;
+        var parts = [];
+        if (done) parts.push(done === 1 && single ? 'Saved. The assistant will use it from the next reply.' : 'Uploaded ' + done + ' of ' + files.length + ' files.');
+        if (noText.length) parts.push('No text could be read from ' + noText.join(', ') + ' (maybe a scanned PDF). Open it with Edit text and paste the text in.');
+        if (failed.length) parts.push('Not uploaded: ' + failed.join(' '));
+        msg.textContent = parts.join(' ');
+        msg.className = 'form-msg ' + (failed.length || noText.length ? 'bad' : 'ok');
+        if (done && !failed.length) setTimeout(function () { location.reload(); }, noText.length ? 3500 : 900);
+        else if (done) { var a = el('a', 'linkbtn', ' Refresh the list'); a.href = location.href; msg.appendChild(a); }
+      }
+      next(0);
     });
   }
   $('docSearch').addEventListener('input', function () {

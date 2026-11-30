@@ -10,11 +10,16 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   // Manager: documents
   let m = await as(3, 'documents');
   ok(await m.locator('#docEmpty').isVisible(), 'empty documents note');
-  for (const f of ['policy.txt', 'billing.docx', 'faq.pdf']) {
-    await m.setInputFiles('#docFile', F + f); await m.click('#docSave');
-    await m.waitForSelector(`#docTable tr[data-title*="${f.split('.')[0].slice(0,4)}"]`, { timeout: 5000 }).catch(() => {});
-    await m.waitForTimeout(400);
-  }
+  ok((await m.textContent('.drop span')).includes('up to 2 MB each'), 'upload box shows the server limit');
+  // Several files at once, plus one too big for the server: the others still upload.
+  const big = { name: 'huge-scan.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(3 * 1024 * 1024, 65) };
+  const fx = (n, t) => ({ name: n, mimeType: t, buffer: require('fs').readFileSync(F + n) });
+  await m.setInputFiles('#docFile', [fx('policy.txt', 'text/plain'), fx('billing.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), big, fx('faq.pdf', 'application/pdf')]);
+  ok((await m.textContent('#dropLabel')) === '4 files chosen', 'several files chosen');
+  await m.click('#docSave');
+  await m.waitForFunction(() => /Uploaded|Not uploaded/.test(document.getElementById('docMsg').textContent) && !document.getElementById('docSave').disabled, null, { timeout: 15000 }).catch(() => {});
+  const upMsg = await m.textContent('#docMsg');
+  ok(upMsg.includes('Uploaded 3 of 4') && upMsg.includes('huge-scan.pdf: bigger than 2 MB'), 'multi upload: 3 saved, big file explained (' + upMsg.slice(0, 120) + ')');
   await m.reload();
   ok(await m.locator('#docTable tbody tr').count() === 3, 'three documents uploaded');
   await m.click('#docPasteBtn'); await m.fill('#docTitle', 'Reply template'); await m.fill('#docPasteBox textarea', 'Sign off with Kind regards, NAB Solutions Customer Care.'); await m.click('#docSave'); await m.waitForTimeout(600); await m.reload();

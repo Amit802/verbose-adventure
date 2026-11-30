@@ -149,3 +149,4 @@ function wp_get_attachment_image_url( $id, $size = 'thumbnail' ) { return $id ? 
 function get_pages( $a ) { return [ (object) [ 'ID' => 900 ] ]; }
 function get_field( $k, $id = 0 ) { return $id === 900 ? get_option( 'acf_' . $k, null ) : null; }
 function get_site_icon_url( $size = 512 ) { return get_option( 'site_icon_url', '' ); }
+function wp_max_upload_size() { return 2 * 1024 * 1024; }
