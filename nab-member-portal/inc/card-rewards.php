@@ -118,6 +118,17 @@ function nab_rewards_cards() {
             ],
             'url'  => 'https://www.tangerine.ca/en/personal/spend/credit-cards/money-back-credit-card',
         ],
+        'tangerine-world' => [
+            'art'  => [ '#E8781A', '#9E4405' ],
+            'name' => 'Tangerine Money-Back World Mastercard', 'issuer' => 'Tangerine', 'network' => 'mastercard', 'fee' => 0, 'kind' => 'cash',
+            'base' => 0.5,
+            'choose' => [
+                'n' => 2, 'max' => 3, 'rate' => 2,
+                'options' => [ 'grocery', 'dining', 'gas', 'drugstore', 'recurring', 'transit', 'entertainment', 'home', 'furniture' ],
+                'note' => 'You get 2% in the categories you chose with Tangerine: 2 categories, or 3 if your cash back goes into a Tangerine Savings Account.',
+            ],
+            'url'  => 'https://www.tangerine.ca/en/personal/spend/credit-cards/world-credit-card',
+        ],
         'scotia-momentum-vi' => [
             'art'  => [ '#B8202C', '#5E0A12' ],
             'name' => 'Scotia Momentum Visa Infinite', 'issuer' => 'Scotiabank', 'network' => 'visa', 'fee' => 120, 'kind' => 'cash',
@@ -137,6 +148,13 @@ function nab_rewards_cards() {
             'caps' => array_fill_keys( [ 'grocery', 'drugstore', 'gas', 'transit', 'recurring', 'streaming' ], '1% on up to $15,000 a year in these categories together, then 0.5%.' ),
             'url'  => 'https://www.scotiabank.com/ca/en/personal/credit-cards/visa/momentum-no-fee-card.html',
         ],
+        'scotia-momentum' => [
+            'art'  => [ '#C2303A', '#6E0F17' ],
+            'name' => 'Scotia Momentum Visa', 'issuer' => 'Scotiabank', 'network' => 'visa', 'fee' => 49, 'kind' => 'cash',
+            'base' => 1, 'cats' => [ 'grocery' => 2, 'drugstore' => 2, 'gas' => 2, 'transit' => 2, 'recurring' => 2, 'streaming' => 2 ],
+            'caps' => array_fill_keys( [ 'grocery', 'drugstore', 'gas', 'transit', 'recurring', 'streaming' ], '2% on up to $25,000 a year in these categories together, then 1%.' ),
+            'url'  => 'https://www.scotiabank.com/ca/en/personal/credit-cards/visa/momentum-cash-back-card.html',
+        ],
         'scotia-gold-amex' => [
             'art'  => [ '#C9A04A', '#7A5A1C' ],
             'name' => 'Scotiabank Gold American Express', 'issuer' => 'Scotiabank', 'network' => 'amex', 'fee' => 120, 'kind' => 'points', 'unit' => 'Scene+ points', 'cpp' => 1,
@@ -145,6 +163,21 @@ function nab_rewards_cards() {
             'note' => 'No foreign transaction fees.',
             'value_note' => 'Estimate: 1,000 Scene+ points = $10 when used at Scene+ partners such as Sobeys or Shell. Other ways to use them can be worth less.',
             'url'  => 'https://www.scotiabank.com/ca/en/personal/credit-cards/american-express/gold-card.html',
+        ],
+        'scotia-amex' => [
+            'art'  => [ '#2E6FB7', '#123E73' ],
+            'name' => 'Scotiabank American Express', 'issuer' => 'Scotiabank', 'network' => 'amex', 'fee' => 0, 'kind' => 'points', 'unit' => 'Scene+ points', 'cpp' => 1,
+            'base' => 1, 'cats' => [ 'grocery' => 2, 'dining' => 2, 'entertainment' => 2, 'gas' => 2, 'transit' => 2, 'streaming' => 2 ],
+            'brands' => [ 'sobeys' => 3 ],
+            'value_note' => 'Estimate: 1,000 Scene+ points = $10 when used at Scene+ partners such as Sobeys or Shell. Other ways to use them can be worth less.',
+            'url'  => 'https://www.scotiabank.com/ca/en/personal/credit-cards/american-express/no-fee-amex-card.html',
+        ],
+        'scotia-scene-visa' => [
+            'art'  => [ '#3B3F46', '#15171B' ],
+            'name' => 'Scotiabank Scene+ Visa', 'issuer' => 'Scotiabank', 'network' => 'visa', 'fee' => 0, 'kind' => 'points', 'unit' => 'Scene+ points', 'cpp' => 1,
+            'base' => 1, 'brands' => [ 'sobeys' => 2, 'homehardware' => 2, 'cineplex' => 2 ],
+            'value_note' => 'Estimate: 1,000 Scene+ points = $10 when used at Scene+ partners such as Sobeys or Cineplex. Other ways to use them can be worth less.',
+            'url'  => 'https://www.scotiabank.com/ca/en/personal/credit-cards/visa/scene-card.html',
         ],
         'td-cashback-vi' => [
             'art'  => [ '#1D5C3B', '#0A2A1B' ],
@@ -163,6 +196,21 @@ function nab_rewards_cards() {
             'name' => 'RBC Cash Back Mastercard', 'issuer' => 'RBC', 'network' => 'mastercard', 'fee' => 0, 'kind' => 'cash',
             'base' => 0.5, 'cats' => [ 'grocery' => 2, 'gas' => 1, 'transit' => 1 ],
             'url'  => 'https://www.rbcroyalbank.com/credit-cards/cash-back/rbc-cashback-mastercard.html',
+        ],
+        'rbc-ion' => [
+            'art'  => [ '#2A6FCF', '#0E3A80' ],
+            'name' => 'RBC ION Visa', 'issuer' => 'RBC', 'network' => 'visa', 'fee' => 0, 'kind' => 'points', 'unit' => 'Avion points', 'cpp' => 0.71,
+            'base' => 1, 'cats' => [ 'grocery' => 1.5, 'gas' => 1.5, 'transit' => 1.5, 'streaming' => 1.5 ],
+            'value_note' => 'Estimate: 1,400 Avion points = a $10 gift card (about 0.7 cents a point). Other ways to use them can be worth more or less.',
+            'url'  => 'https://www.rbcroyalbank.com/credit-cards/rewards/rbc-ion-visa.html',
+        ],
+        'rbc-ion-plus' => [
+            'art'  => [ '#1B2B4B', '#070E1C' ],
+            'name' => 'RBC ION+ Visa', 'issuer' => 'RBC', 'network' => 'visa', 'fee' => 48, 'kind' => 'points', 'unit' => 'Avion points', 'cpp' => 0.71,
+            'base' => 1, 'cats' => [ 'grocery' => 3, 'gas' => 3, 'dining' => 3, 'transit' => 3, 'streaming' => 3 ],
+            'note' => 'Fee is $4 a month.',
+            'value_note' => 'Estimate: 1,400 Avion points = a $10 gift card (about 0.7 cents a point). Other ways to use them can be worth more or less.',
+            'url'  => 'https://www.rbcroyalbank.com/credit-cards/rewards/rbc-ion-plus-visa.html',
         ],
         'amex-cobalt' => [
             'art'  => [ '#2453C4', '#0B2160' ],
@@ -232,8 +280,10 @@ function nab_rewards_merchants() {
     $add( [ 'Uber', 'Lyft', 'PRESTO', 'TTC', 'OC Transpo', 'Compass Card (TransLink)', 'STM', 'Calgary Transit', 'Edmonton Transit', 'Taxi', 'Parking' ], 'transit' );
     $add( [ 'Netflix', 'Spotify', 'Disney+', 'Crave', 'Apple Music', 'YouTube Premium', 'Amazon Prime Video', 'Apple TV+' ], 'streaming' );
     $add( [ 'Phone bill (Rogers, Bell, Telus)', 'Internet bill', 'Hydro bill', 'Home heating bill', 'Car insurance', 'Gym membership' ], 'recurring', [ 'tip' => $bills ] );
-    $add( [ 'Cineplex', 'Ticketmaster', 'Landmark Cinemas' ], 'entertainment' );
-    $add( [ 'Home Depot', 'RONA', "Lowe's", 'Home Hardware', 'Kent' ], 'home' );
+    $add( 'Cineplex', 'entertainment', [ 'brand' => 'cineplex' ] );
+    $add( [ 'Ticketmaster', 'Landmark Cinemas' ], 'entertainment' );
+    $add( [ 'Home Depot', 'RONA', "Lowe's", 'Kent' ], 'home' );
+    $add( 'Home Hardware', 'home', [ 'brand' => 'homehardware' ] );
     $add( [ 'IKEA', 'Structube', 'The Brick', "Leon's", 'Sleep Country' ], 'furniture' );
     $add( [ 'Amazon.ca', 'Canadian Tire', 'Best Buy', 'Dollarama', 'Winners', 'Sport Chek', 'Indigo', 'Apple Store', "Mark's", 'Staples', 'Giant Tiger' ], 'other' );
     $list = apply_filters( 'nab_rewards_merchants', $m );
