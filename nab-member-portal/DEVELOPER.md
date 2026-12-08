@@ -133,7 +133,7 @@ This is the full list the client has asked for, in the order it will be built, w
 
 ## Plugin size (v1.26.2)
 
-The zip was 12.7 MB, almost all of it the 7 Learning Center thumbnails (1.5 to 2 MB PNGs each), which is over many hosts' upload limit and stopped the install. They are now 1200 px wide JPGs (`assets/img/modules/module-N.jpg`, about 130 KB each) and the zip is under 1 MB. Keep new images small (JPG or WebP, under about 200 KB).
+The zip was 12.7 MB, almost all of it the 7 Learning Center thumbnails (1.5 to 2 MB PNGs each), which is over many hosts' upload limit and stopped the install. They are now 1200 px wide JPGs (`assets/img/modules/module-N.jpg`, about 130 KB each) and the zip is about 2 MB. Keep new images small (JPG or WebP, under about 200 KB).
 
 ## Cancellation notice (v1.26.1)
 
