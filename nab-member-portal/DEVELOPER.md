@@ -131,6 +131,10 @@ This is the full list the client has asked for, in the order it will be built, w
 |---|---|---|---|
 | 17 | Updated colour palette across the portal to match the landing page | 2–3 days | **Done in v1.15.0.** `inc/ui.php` holds the palette and shared styles; every portal page uses its tokens. Icon tiles are flat (no gradients), page banners became a plain page header, emoji were replaced with Lucide icons, and the dashboard search box was rebuilt (press / to search). Once the landing page palette is final, adjust the tokens in `inc/ui.php`. |
 
+## Cancellation notice (v1.26.1)
+
+Matthew (Dec 2026): no 30-day written notice in the portal or the main website's sign up form. The PAD Agreement page's summary box no longer says "Cancellation requires 30 days written notice". The membership agreement and PAD agreement text (`nab_get_membership_agreement_html()` in `inc/helpers.php`) stay as signed, on his instruction. Portal cancel keeps giving access until the next billing day (Friday). The sign up form text lives in Gravity Forms on nabsolutions.ca (forms 3 and 12), not in this repo.
+
 ## Known issues (not yet fixed — need a decision)
 
 - Cancelling does not stop the payment itself: billing (PAD) is handled outside the portal, so the team still stops the weekly debit as before. The portal only controls access.

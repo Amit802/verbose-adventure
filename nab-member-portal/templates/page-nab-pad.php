@@ -17,10 +17,10 @@
  *
  * NOTE: the source document is internally inconsistent about billing
  * language elsewhere on this site (weekly vs monthly) -- this page now
- * reflects the real agreement (weekly, $20.45/week, 30-day written
- * cancellation notice). The "Cancel Membership" button on the dashboard
- * still cancels instantly with no notice period enforced -- that is a
- * separate, unresolved mismatch flagged to Matt, not fixed here.
+ * reflects the real agreement (weekly, $20.45/week). v1.26.1: the line
+ * "Cancellation requires 30 days written notice" was removed from the
+ * summary box (Matthew, Dec 2026: no 30-day notice in the portal or the
+ * sign up form). The agreement text itself is left as signed.
  */
 
 if ( ! defined( 'ABSPATH' ) ) exit;
@@ -206,7 +206,7 @@ nab_head_open( 'PAD Agreement -- NAB Member Portal' );
           </div>
 
           <div class="nab-pad-highlight">
-            Billing occurs weekly ($20.45 CAD/week) per Section 1(a) of your Membership Agreement. Cancellation requires 30 days written notice per Sections 1(c), 2, and 3(b) of the agreement below.
+            Billing occurs weekly ($20.45 CAD/week) per Section 1(a) of your Membership Agreement.
           </div>
 
           <!-- Verbatim executed agreement text -- single source shared with the PDF download -->
