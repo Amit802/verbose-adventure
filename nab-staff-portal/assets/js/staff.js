@@ -135,7 +135,7 @@ if ($('lookupForm')) {
     if (!rows || !rows.length) { ul.appendChild(el('li', 'muted', emptyText)); return; }
     rows.forEach(function (r) {
       var li = el('li'), left = el('div');
-      if (r.url) { var a = el('a', 'plain', r.title); a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; left.appendChild(a); }
+      if (r.url) { var a = el('a', 'plain', r.title); a.href = r.url; left.appendChild(a); }
       else left.appendChild(document.createTextNode(r.title));
       left.appendChild(el('small', null, r.detail));
       li.appendChild(left); li.appendChild(badge(r.status, r.tone));
@@ -152,11 +152,12 @@ if ($('lookupForm')) {
       $('pMembership').textContent = m.membership; $('pMembership').className = 'badge ' + m.tone;
       $('pAccess').textContent = m.access; $('pLogin').textContent = m.lastLogin; $('pScore').textContent = m.score;
       $('pReply').href = CFG.staffUrl + 'reply/?member=' + encodeURIComponent(m.email);
+      $('pNewTicket').href = CFG.staffUrl + 'tickets/?new=1&email=' + encodeURIComponent(m.email);
       if (m.accessUrl) { $('pAccessLink').href = m.accessUrl; show($('pAccessLink'), true); } else show($('pAccessLink'), false);
       listInto($('pDisputes'), m.disputes, 'No dispute letters.');
       listInto($('pCollections'), m.collections, 'No Collection Assistance requests.');
       $('pTickets').textContent = ''; $('pTickets').appendChild(el('li', 'muted', 'Loading…'));
-      post('member_tickets', { id: m.id }).then(function (t) { listInto($('pTickets'), t.tickets, t.note || 'No Freshdesk tickets.'); })
+      post('member_tickets', { id: m.id }).then(function (t) { listInto($('pTickets'), t.tickets, t.note || 'No tickets yet.'); })
         .catch(function (e) { listInto($('pTickets'), [], e.message); });
     }).catch(function (e) { $('lkErr').textContent = e.message; show($('lkErr'), true); });
   }
@@ -383,6 +384,105 @@ if ($('teamTable') && window.NABSTAFF_TEAM) {
       if (d.person) { TM.people = TM.people.filter(function (x) { return x.id !== d.person.id; }); TM.people.push(d.person); }
       f.reset(); renderTeam(); flash(d.message, true);
     }).catch(function (er) { flash(er.message, false); }).then(function () { btn.disabled = false; });
+  });
+}
+
+
+/* ── Tickets list ────────────────────────────────────────── */
+if ($('s-tickets')) {
+  var nb = $('newTicketBox');
+  $('newTicket').addEventListener('click', function () { show(nb, true); nb.elements.email.focus(); });
+  $('cancelTicket').addEventListener('click', function () { show(nb, false); });
+  nb.addEventListener('submit', function (e) {
+    e.preventDefault(); var btn = nb.querySelector('[type=submit]'); btn.disabled = true; $('newTicketMsg').textContent = 'Creating…';
+    post('ticket_create', new FormData(nb)).then(function (d) { location.href = d.url; })
+      .catch(function (er) { $('newTicketMsg').textContent = er.message; btn.disabled = false; });
+  });
+  if (!nb.hidden) (nb.elements.email.value ? nb.elements.subject : nb.elements.email).focus();
+  var tt = $('ticketTable');
+  if (tt) tt.addEventListener('click', function (e) {
+    var take = e.target.closest('[data-take]');
+    if (take) {
+      e.stopPropagation(); take.disabled = true;
+      post('ticket_update', { id: take.dataset.take, field: 'assignee', value: CFG.me }).then(function () {
+        var who = el('span', 'who'); who.appendChild(el('span', 'av xs', 'Y')); who.appendChild(document.createTextNode('You')); take.replaceWith(who);
+      }).catch(function (er) { alert(er.message); take.disabled = false; });
+      return;
+    }
+    var tr = e.target.closest('tr[data-url]');
+    if (tr && !e.target.closest('a')) location.href = tr.dataset.url;
+  });
+}
+
+/* ── One ticket ──────────────────────────────────────────── */
+if ($('tThread') && window.NABSTAFF_TICKET) {
+  var TK = window.NABSTAFF_TICKET, mode = 'reply', aiReply = '';
+  function renderTicket(t) {
+    TK.ticket = t;
+    var box = $('tThread'); box.textContent = '';
+    t.thread.forEach(function (m) {
+      if (m.t === 'event') { var ev = el('div', 'event-line'); ev.textContent = m.name + ' ' + m.text + ' · ' + m.when; box.appendChild(ev); return; }
+      var row = el('div', 'msg' + (m.t === 'note' ? ' note-msg' : '') + (m.t === 'staff' ? ' staff-msg' : ''));
+      row.appendChild(el('div', 'av sm', m.init));
+      var b = el('div', 'bubble'), meta = el('div', 'meta');
+      meta.appendChild(el('b', null, m.name)); meta.appendChild(el('span', null, (m.t === 'note' ? 'Internal note · ' : (m.t === 'staff' ? 'Reply · ' : '')) + m.when));
+      b.appendChild(meta); b.appendChild(el('div', 'text', m.text)); row.appendChild(b); box.appendChild(row);
+    });
+    var badgeEl = $('tStatusBadge'); badgeEl.textContent = t.statusLabel; badgeEl.className = 'badge ' + t.tone;
+    $('tTopicTag').textContent = t.category;
+    show($('tTake'), t.assignee !== TK.me);
+    show($('tResolve'), t.status !== 'resolved' && t.status !== 'closed');
+    document.querySelectorAll('#s-ticket select[data-field]').forEach(function (s) { s.value = String(t[s.dataset.field]); s.disabled = false; });
+  }
+  renderTicket(TK.ticket);
+  function tMsg(text, good) { var m = $('tMsg'); m.textContent = text; m.className = 'form-msg ' + (good ? 'good' : 'bad'); }
+  function update(field, value) {
+    return post('ticket_update', { id: TK.ticket.id, field: field, value: value }).then(function (d) { renderTicket(d.ticket); }).catch(function (e) { tMsg(e.message, false); renderTicket(TK.ticket); });
+  }
+  document.querySelectorAll('#s-ticket select[data-field]').forEach(function (s) {
+    s.addEventListener('change', function () { s.disabled = true; update(s.dataset.field, s.value); });
+  });
+  $('tTake').addEventListener('click', function () { update('assignee', TK.me); });
+  $('tResolve').addEventListener('click', function () { update('status', 'resolved'); });
+  if ($('tDelete')) $('tDelete').addEventListener('click', function () {
+    if (!confirm('Delete ticket #' + TK.ticket.num + ' for good? The member will no longer see it either.')) return;
+    post('ticket_delete', { id: TK.ticket.id }).then(function () { location.href = TK.listUrl; }).catch(function (e) { alert(e.message); });
+  });
+  $('tTabs').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-mode]'); if (!b) return;
+    mode = b.dataset.mode;
+    document.querySelectorAll('#tTabs .tab').forEach(function (x) { x.classList.toggle('on', x === b); });
+    var note = mode === 'note';
+    $('tText').placeholder = note ? 'Write a note for the team. The member never sees it.' : 'Write your reply';
+    $('tSend').textContent = note ? 'Add note' : 'Send reply';
+    show($('tSuggest'), !note); show($('tAfter'), !note); show($('tSafe'), !note); if (note) show($('tAi'), false);
+    $('tText').classList.toggle('note-in', note);
+  });
+  $('tSend').addEventListener('click', function () {
+    var text = $('tText').value.trim(), b = this;
+    if (!text) { tMsg(mode === 'note' ? 'Write the note first.' : 'Write the reply first.', false); return; }
+    if (mode === 'reply' && aiReply && text === aiReply.trim() && !confirm('You haven\'t changed the AI suggestion. Send it as it is?')) return;
+    b.disabled = true; tMsg(mode === 'note' ? 'Saving…' : 'Sending…', true);
+    var data = { id: TK.ticket.id, text: text }; if (mode === 'reply') data.after = $('tAfter').value;
+    post(mode === 'note' ? 'ticket_note' : 'ticket_reply', data).then(function (d) {
+      renderTicket(d.ticket); $('tText').value = ''; aiReply = ''; show($('tAi'), false); tMsg(d.message, true);
+      var th = $('tThread'); th.lastChild && th.lastChild.scrollIntoView({ block: 'nearest' });
+    }).catch(function (e) { tMsg(e.message, false); }).then(function () { b.disabled = false; });
+  });
+  $('tSuggest').addEventListener('click', function () {
+    var b = this; b.disabled = true; show($('tErr'), false); tMsg('Reading the ticket and our policies…', true);
+    post('ticket_suggest', { id: TK.ticket.id }).then(function (d) {
+      aiReply = d.reply; $('tText').value = d.reply; tMsg('', true);
+      $('tAiSum').textContent = d.summary;
+      $('tAiSrc').textContent = d.sources && d.sources.length ? 'Based on ' + d.sources.slice(0, 3).join(', ') : 'No documents matched, so it is general';
+      show($('tAiNot'), !d.covered); show($('tAi'), true);
+    }).catch(function (e) { $('tErr').textContent = e.message; show($('tErr'), true); tMsg('', true); }).then(function () { b.disabled = false; });
+  });
+  $('tTones').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-tone]'); if (!b || !$('tText').value.trim()) return;
+    b.disabled = true;
+    post('retone', { reply: $('tText').value, tone: b.dataset.tone }).then(function (d) { aiReply = d.reply; $('tText').value = d.reply; })
+      .catch(function (er) { $('tErr').textContent = er.message; show($('tErr'), true); }).then(function () { b.disabled = false; });
   });
 }
 

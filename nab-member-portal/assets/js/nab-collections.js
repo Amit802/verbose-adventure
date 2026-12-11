@@ -2,7 +2,7 @@
  * NAB Member Portal — Collection Assistance (v1.22.0)
  * Data: window.nabCollectData (printed by templates/page-nab-collections.php).
  * Sends the form to nab_collection_submit, and refreshes request statuses from
- * nab_collection_list (Freshdesk). Member text is set with textContent.
+ * nab_collection_list (ticket status from the staff portal). Member text is set with textContent.
  */
 (function(){
 'use strict';
@@ -38,7 +38,7 @@ function post(action, data){
   return fetch(nabPortal.ajax, { method:'POST', credentials:'same-origin', body: body }).then(function(r){ return r.json(); });
 }
 
-// Fresh statuses from Freshdesk (quietly; the saved list is already shown)
+// Fresh ticket statuses (quietly; the saved list is already shown)
 if((D.requests || []).some(function(r){ return r.ticket; })){
   post('nab_collection_list').then(function(res){ if(res && res.success) renderRequests(res.data.requests || []); }).catch(function(){});
 }

@@ -9,7 +9,7 @@ $GLOBALS['S'] = [ 'users' => [
 ], 'meta' => [
   '10' => [ 'nab_member_id' => 'NAB-1364', 'nab_phone' => '(403) 555-0148', 'nab_last_login' => '2026-11-20 10:00:00', 'hist' => [ [ 'd' => '2026-10-02', 's' => 594 ], [ 'd' => '2026-11-15', 's' => 612 ] ],
     'letters' => [ [ 'type' => 'late', 'bureau' => 'equifax', 'status' => 'sent', 'created' => '2026-10-20', 'sent' => '2026-10-21', 'f' => [ 'items' => [ 1, 2 ] ] ] ],
-    'coll' => [ [ 'agency' => 'Metcredit', 'amount' => 909, 'date' => 'Nov 13, 2026', 'ticket' => 228, 'status' => 'Received', 'done' => false ] ] ],
+    'nab_collection_requests' => json_encode( [ [ 'id' => 'cabc', 'created' => '2026-11-13 10:00:00', 'name' => 'Sarah Thompson', 'phone' => '', 'time' => 'any', 'agency' => 'Metcredit', 'creditor' => '', 'amount' => 909, 'account' => '', 'contact' => [ 'calls' ], 'mine' => 'yes', 'help' => [ 'plan' ], 'notes' => '', 'ticket' => 228, 'status' => 2 ] ] ) ],
   '11' => [ 'nab_member_id' => 'NAB-0011', 'state' => 'ending', 'ends' => '2026-12-04' ],
   '12' => [ 'nab_member_id' => 'NAB-0012' ],
 ] ];

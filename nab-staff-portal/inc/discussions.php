@@ -25,8 +25,8 @@ function nab_staff_topic_view( $p ) {
     $author   = nab_staff_person( $p->post_author );
     return [
         'id'       => (int) $p->ID,
-        'title'    => get_the_title( $p ),
-        'body'     => (string) $p->post_content,
+        'title'    => nab_staff_title( $p ),
+        'body'     => nab_staff_content( $p ),
         'type'     => $type,
         'typeLabel'=> nab_staff_topic_types()[ $type ] ?? 'Suggestion',
         'status'   => $status,

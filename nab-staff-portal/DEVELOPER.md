@@ -4,17 +4,25 @@ Private workspace for the NAB Customer Care team, at members.nabsolutions.ca/sta
 Built by Amit. Runs next to the NAB Member Portal plugin on the same site.
 
 ## Status
-v1.3.1: the logo is set in wp-admin, Pages > Dashboard > "Staff Portal" box (ACF image field `nab_staff_logo`, registered in code in `inc/store.php`, same page as the OpenAI key). Empty = website logo. The v1.3.0 in-portal logo upload was removed (the client wanted it in the backend). v1.2.0: the sidebar shows the site logo from Appearance > Customize > Site Identity (Logo, else Site Icon, else the "NAB" mark; `nab_staff_logo()` in `inc/store.php`), and the Site Icon is the tab icon. v1.1.0 added the People screen. v1.0.0 connected all screens; v0.5 was the design only.
+v2.0.0: tickets. Freshdesk is gone (client's decision, Dec 2026): the member portal's Support Center and Collection Assistance open tickets here (`inc/tickets.php`), staff answer them, and members read and reply in their Support Center. Titles and text are read raw and decoded (`nab_staff_title()`, `nab_staff_content()`), so apostrophes and & show as typed. v1.3.1: the logo is set in wp-admin, Pages > Dashboard > "Staff Portal" box (ACF image field `nab_staff_logo`, registered in code in `inc/store.php`, same page as the OpenAI key). Empty = website logo. The v1.3.0 in-portal logo upload was removed (the client wanted it in the backend). v1.2.0: the sidebar shows the site logo from Appearance > Customize > Site Identity (Logo, else Site Icon, else the "NAB" mark; `nab_staff_logo()` in `inc/store.php`), and the Site Icon is the tab icon. v1.1.0 added the People screen. v1.0.0 connected all screens; v0.5 was the design only.
 
-Screens: Home (shortcuts, recent documents, team topics), Reply Assistant (paste an email, get a reply based on our policies), Member Lookup, Documents, Team Discussions (topics with votes and comments).
+Screens: Home (ticket counts, shortcuts, recent documents, team topics), Tickets (list with Mine, Unassigned, All open, Waiting on member, Resolved, All, search) and one ticket (hidden screen `ticket`, `?t=1001`), Reply Assistant (paste an email, get a reply based on our policies), Member Lookup, Documents, Team Discussions (topics with votes and comments).
 
-Tickets stay in Freshdesk (decided with the client). The sidebar links to Freshdesk, and Member Lookup shows the member's Freshdesk tickets (read only, same API key as the member portal, cached 5 minutes). A ticket system inside this portal was designed in v0.3 to v0.4 and parked; see git history if it comes back.
+## Tickets (v2.0.0)
+- **Where they come from**: the member portal's Support Center (`source` portal), Collection Assistance (`collection`, topic Collection Assistance), or staff logging a call or email (`staff`, "New ticket"). Each gets the next number from option `nab_staff_ticket_seq` (starts at 1001, so they never look like the old Freshdesk numbers, which were in the hundreds).
+- **Storage**: private post type `nab_staff_ticket`, meta listed at the top of `inc/tickets.php` (`_thread` holds the conversation: member, staff reply, internal note, event).
+- **Statuses**: Open, Waiting on member (after a reply, by default), Resolved, Closed. Members see Received, Waiting on you, Resolved, Closed. A member reply opens the ticket again; on a Closed ticket members can't reply. An open ticket whose last message is the member's shows "No reply for Nh" after 24 hours (`nab_staff_ticket_late_hours` filter).
+- **Who does what**: everyone with the staff portal can see, take, reply to, note, assign and change any ticket. Only managers can delete one. Replying to an unassigned ticket assigns it to you.
+- **Emails** (all from noreply@, with a button to the portal, because replies to noreply@ are never read): member gets "We got your request #N" and each reply; the assignee gets "assigned to you" and "new reply"; a new unassigned ticket from a member goes to all Care Managers (or the site admin email if there are none). Members also get a bell notification for each reply.
+- **AI**: "Suggest a reply" on a ticket sends the whole conversation (internal notes as background, never quoted) through the same Reply Assistant (`nab_staff_ai_reply()`), so masking, documents, tone buttons and limits are the same.
+- **Member side**: `nab-member-portal/inc/support.php` calls `nab_staff_ticket_create()`, `nab_staff_ticket_member_list()`, `nab_staff_ticket_member_get()` and `nab_staff_ticket_member_reply()`. Members only ever see their own tickets (`nab_staff_ticket_owned()`), and never notes or events. If this plugin is off, new requests are emailed to admin@ instead.
+- Old Freshdesk tickets are not imported; they stay in the Freshdesk account until it's closed.
 
 ## Roles
 | Role | Can do |
 |---|---|
-| NAB Staff | Open the staff portal, use the reply assistant and member lookup, read documents |
-| NAB Staff Manager | All of the above, plus upload and switch documents on or off, People (add, change role, remove) and the Member Access shortcut |
+| NAB Staff | Open the staff portal, work tickets, use the reply assistant and member lookup, read documents |
+| NAB Staff Manager | All of the above, plus delete tickets, get new ticket alerts, upload and switch documents on or off, People (add, change role, remove) and the Member Access shortcut |
 | Administrator | Everything |
 
 Screens check permissions (`nab_staff_portal`, `nab_staff_manage_docs`), never role names. See `inc/roles.php`.
@@ -32,6 +40,7 @@ Staff (not admins) are sent to /staff/ after logging in, and if they open the ho
 | `inc/discussions.php` | Topics: create, vote, comment, status (author or manager), delete |
 | `inc/members.php` | Member search, profile (reads member portal data), Freshdesk tickets, resend login email, short brief for the assistant |
 | `inc/assistant.php` | Hides card/SIN/bank numbers, picks document text, calls OpenAI, cleans the reply (no em dashes or emoji), tones |
+| `inc/tickets.php` | Tickets: create (member portal or staff), lists and counts, reply, note, assign, status, priority, topic, delete, AI suggestion, member side functions, emails |
 | `inc/team.php` | People: add a person (staff invite email with a set-password link), change role, resend invite, remove (logs out, blocks login). Also stops the member welcome email for staff accounts |
 | `inc/ajax.php` | One endpoint `admin-ajax.php?action=nab_staff&do=<task>`: nonce, then permission per task (`nab_staff_ajax_tasks()`), then the handler |
 | `templates/layout.php` | Sidebar, top bar, loads the current screen |

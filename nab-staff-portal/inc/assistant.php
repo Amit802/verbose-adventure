@@ -36,16 +36,16 @@ function nab_staff_mask( $text ) {
 function nab_staff_ai_context( $email, $budget = 24000 ) {
     $docs = nab_staff_docs( true );
     $all  = '';
-    foreach ( $docs as $d ) $all .= "\n\n### " . get_the_title( $d ) . "\n" . $d->post_content;
-    if ( mb_strlen( $all ) <= $budget ) return [ trim( $all ), array_map( 'get_the_title', $docs ) ];
+    foreach ( $docs as $d ) $all .= "\n\n### " . nab_staff_title( $d ) . "\n" . nab_staff_content( $d );
+    if ( mb_strlen( $all ) <= $budget ) return [ trim( $all ), array_map( 'nab_staff_title', $docs ) ];
 
     $words = array_filter( array_unique( preg_split( '/[^a-z0-9]+/', strtolower( $email ) ) ), function ( $w ) {
         return strlen( $w ) > 3 && ! in_array( $w, [ 'this', 'that', 'with', 'have', 'from', 'your', 'what', 'when', 'will', 'thanks', 'thank', 'hello', 'would', 'could', 'please', 'there', 'they', 'been' ], true );
     } );
     $chunks = [];
     foreach ( $docs as $d ) {
-        $title = get_the_title( $d );
-        foreach ( preg_split( "/\n\s*\n/", (string) $d->post_content ) as $para ) {
+        $title = nab_staff_title( $d );
+        foreach ( preg_split( "/\n\s*\n/", nab_staff_content( $d ) ) as $para ) {
             $para = trim( $para );
             if ( $para === '' ) continue;
             foreach ( str_split( $para, 1500 ) as $piece ) {

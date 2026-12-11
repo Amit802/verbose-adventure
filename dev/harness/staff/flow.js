@@ -72,7 +72,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(await s.locator('#lkProfile').isVisible() && (await s.textContent('#pName')).includes('Sarah Thompson'), 'single result opens profile');
   ok((await s.textContent('#pDisputes')).includes('Equifax'), 'disputes listed');
   ok((await s.textContent('#pCollections')).includes('Metcredit'), 'collections listed');
-  ok((await s.textContent('#pTickets')).includes('Lending Finder'), 'freshdesk tickets listed');
+  ok((await s.textContent('#pTickets')).includes('No tickets yet'), 'no tickets yet in lookup');
   ok(await s.locator('#pAccessLink').isHidden(), 'staff gets no Member Access link');
   await s.click('#pResend'); await s.waitForTimeout(600);
   ok(await s.locator('#pMsg').isVisible(), 'resend confirmation shown');
@@ -160,6 +160,106 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   setOpt('acf_nab_staff_logo', ''); await m.reload();
   ok(await m.locator('.logo-chip img').getAttribute('src') === '/fx/logo.svg', 'empty ACF field falls back to website logo');
   await m.goto(B + '/staff/settings'); ok(m.url().endsWith('/staff/'), 'no settings screen in the portal');
+
+  // ── Tickets: member opens one, staff answer, member replies, it gets closed ──
+  const st = () => JSON.parse(require('fs').readFileSync(__dirname + '/state.json', 'utf8'));
+  const sarah = await as(10); await sarah.goto(B + '/support/');
+  await sarah.selectOption('#nabSfCategory', 'Cancellation'); await sarah.fill('#nabSfSubject', 'I want to cancel');
+  await sarah.fill('#nabSfMessage', 'Hi, I want to cancel my membership. Can I get this week back?'); await sarah.click('#nabSfSubmit');
+  await sarah.waitForSelector('#nabSfSuccess', { state: 'visible' });
+  const num = parseInt((await sarah.textContent('#nabSfTicketId')).replace(/\D/g, ''), 10);
+  ok(num > 1000, 'member opened ticket #' + num);
+  ok(st().mail.some(x => x[0] === 'sarah.thompson@example.com' && x[1] === 'We got your request #' + num), 'member got "we got your request" email');
+  ok(st().mail.some(x => x[0] === 'mark@nab.ca' && x[1].startsWith('New ticket #' + num)), 'manager told about the new ticket');
+  await sarah.click('.nab-support-tab[data-tab=my-tickets]'); await sarah.waitForSelector('.nab-ticket-item');
+  ok((await sarah.textContent('#nabTicketsList')).includes('I want to cancel') && (await sarah.textContent('#nabTicketsList')).includes('Received'), 'member sees ticket in My tickets');
+
+  await s.goto(B + '/staff/tickets');
+  ok((await s.textContent('.nav')).match(/Tickets\s*1/), 'sidebar badge shows 1');
+  ok(await s.locator(`#ticketTable tr:has-text("#${num}")`).count() === 1, 'ticket in staff list');
+  await s.locator(`#ticketTable tr:has-text("#${num}") [data-take]`).click(); await s.waitForTimeout(500);
+  ok((await s.locator(`#ticketTable tr:has-text("#${num}")`).textContent()).includes('You'), 'staff took the ticket');
+  await s.locator(`#ticketTable tr:has-text("#${num}") a`).click(); await s.waitForSelector('#tThread');
+  ok((await s.textContent('#tThread')).includes('Can I get this week back'), 'ticket page shows member message');
+  ok((await s.textContent('#tThread')).includes('took the ticket'), 'take shows as an event');
+  await s.click('#tTabs [data-mode=note]'); await s.fill('#tText', 'She called about this yesterday too.'); await s.click('#tSend'); await s.waitForTimeout(500);
+  ok(await s.locator('#tThread .note-msg').count() === 1, 'internal note added');
+  await s.click('#tTabs [data-mode=reply]'); await s.click('#tSuggest'); await s.waitForSelector('#tAi:not([hidden])');
+  const sug = await s.inputValue('#tText');
+  ok(sug.includes('Hi Sarah') && !sug.includes('—'), 'AI suggestion filled in the reply');
+  const aiReq = st().calls.filter(c => c[0] === 'POST' && c[1].includes('openai')).pop()[2].messages[1].content;
+  ok(aiReq.includes('Can I get this week back') && aiReq.includes('She called about this'), 'AI read the conversation and the note');
+  await s.fill('#tText', 'Hi Sarah,\n\nThanks for letting us know. Cancelling needs 30 days notice, so your last payment will be in early January.\n\nKind regards,\nJessica');
+  await s.click('#tSend'); await s.waitForTimeout(600);
+  ok((await s.textContent('#tStatusBadge')) === 'Waiting on member', 'status after reply: Waiting on member');
+  let S2 = st(); const rep = S2.mail.find(x => x[0] === 'sarah.thompson@example.com' && x[1].startsWith('Re: I want to cancel'));
+  ok(rep && rep[2].includes('30 days notice') && rep[2].includes('ticket=' + num), 'member emailed the reply with a link to the ticket');
+  ok(S2.notes.some(n => n[0] === 10 && n[1] === 'New reply on ticket #' + num), 'member gets a portal notification');
+  await s.screenshot({ path: __dirname + '/shots/ticket.png', fullPage: true });
+
+  await sarah.goto(B + '/support/?ticket=' + num); await sarah.waitForSelector('#nabTvThread .nab-tv-msg.team');
+  const view = await sarah.textContent('#nabTicketView');
+  ok(view.includes('Jessica, NAB Solutions') && view.includes('30 days notice'), 'member sees our reply');
+  ok(!view.includes('She called about this') && !view.includes('took the ticket'), 'member never sees notes or events');
+  ok((await sarah.textContent('#nabTvBadge')) === 'Waiting on you', 'member sees Waiting on you');
+  await sarah.fill('#nabTvText', 'OK thanks. Please go ahead and cancel.'); await sarah.click('#nabTvSend'); await sarah.waitForTimeout(600);
+  ok((await sarah.textContent('#nabTvThread')).includes('Please go ahead') && (await sarah.textContent('#nabTvBadge')) === 'Received', 'member reply reopens the ticket');
+  ok(st().mail.some(x => x[0] === 'jessica@nab.ca' && x[1] === 'New reply on #' + num), 'assignee emailed about the member reply');
+  await sarah.screenshot({ path: __dirname + '/shots/support.png', fullPage: true });
+  ok(!sarah.errs.length, 'no JS errors on member Support Center ' + sarah.errs.join(';'));
+
+  const other = await as(11);
+  const peek = await other.request.post(B + '/wp-admin/admin-ajax.php', { form: { action: 'nab_support_ticket', nonce: 'n-nab_support_action-11', num: String(num) } });
+  ok((await peek.json()).success === false, 'another member cannot open the ticket');
+  const poke = await other.request.post(B + '/wp-admin/admin-ajax.php', { form: { action: 'nab_support_reply', nonce: 'n-nab_support_action-11', num: String(num), text: 'hi' } });
+  ok((await poke.json()).success === false, 'another member cannot reply on it');
+
+  await s.reload(); await s.selectOption('#s-ticket select[data-field=priority]', 'high'); await s.waitForTimeout(400);
+  await s.selectOption('#s-ticket select[data-field=assignee]', '3'); await s.waitForTimeout(500);
+  ok(st().mail.some(x => x[0] === 'mark@nab.ca' && x[1] === 'Ticket assigned to you: #' + num), 'new assignee emailed');
+  ok((await s.textContent('#tThread')).includes('assigned the ticket to Mark T.') && (await s.textContent('#tThread')).includes('priority to High'), 'changes logged on the ticket');
+  await m.goto(B + '/staff/ticket?t=' + num); await m.selectOption('#s-ticket select[data-field=status]', 'closed'); await m.waitForTimeout(500);
+  await sarah.reload(); await sarah.waitForSelector('#nabTvBadge');
+  ok((await sarah.textContent('#nabTvBadge')) === 'Closed' && await sarah.locator('#nabTvReply').isHidden(), 'closed ticket: member cannot reply');
+  const late = await sarah.request.post(B + '/wp-admin/admin-ajax.php', { form: { action: 'nab_support_reply', nonce: 'n-nab_support_action-10', num: String(num), text: 'one more' } });
+  ok((await late.json()).data.message.includes('closed'), 'server refuses a reply on a closed ticket');
+
+  const odd = await other.request.post(B + '/wp-admin/admin-ajax.php', { form: { action: 'nab_support_submit', nonce: 'n-nab_support_action-11', first: 'Sam', last: 'Lee', email: 'sam.lee@example.com', category: 'Technical Concern', subject: "Can't log in & reset", message: "It says it's wrong & I tried twice" } });
+  const oddNum = (await odd.json()).data.ticket_id;
+  await s.goto(B + '/staff/tickets?view=all'); ok((await s.textContent('#ticketTable')).includes("Can't log in & reset"), 'apostrophe and & show as typed in the list');
+  await s.goto(B + '/staff/ticket?t=' + oddNum); ok((await s.textContent('#tThread')).includes("It says it's wrong & I tried twice"), 'message shows as typed');
+  ok(st().mail.some(x => x[1] === 'We got your request #' + oddNum && x[2].includes("Can&#039;t log in &amp; reset")), 'email subject line escaped once');
+  await m.goto(B + '/staff/ticket?t=' + oddNum); await Promise.all([m.waitForNavigation(), m.click('#tDelete')]);
+
+  // Staff log a ticket for a phone call
+  await s.goto(B + '/staff/tickets?new=1&email=sam.lee@example.com');
+  ok(await s.inputValue('#newTicketBox [name=email]') === 'sam.lee@example.com', 'new ticket form prefilled from lookup link');
+  await s.fill('#newTicketBox [name=subject]', 'Called about a missed payment'); await s.selectOption('#newTicketBox [name=category]', 'Billing Issue');
+  await s.fill('#newTicketBox [name=message]', 'Sam called. Payment did not go through on Friday.');
+  await Promise.all([s.waitForNavigation(), s.click('#newTicketBox [type=submit]')]);
+  ok(s.url().includes('/staff/ticket') && (await s.textContent('#tThread')).includes('logged this ticket'), 'staff ticket created and opened');
+  const num2 = parseInt(new URL(s.url()).searchParams.get('t'), 10);
+  ok(st().mail.some(x => x[0] === 'sam.lee@example.com' && x[1] === 'We got your request #' + num2), 'member emailed for a logged ticket');
+  ok((await s.textContent('.tside')).includes('NAB-0011'), 'ticket shows the member details');
+
+  // Search and views
+  await s.goto(B + '/staff/tickets?view=all&q=%23' + num2); ok(await s.locator('#ticketTable tbody tr').count() === 1, 'search by number');
+  await s.goto(B + '/staff/tickets?view=all&q=sarah.thompson'); ok(await s.locator('#ticketTable tbody tr').count() >= 1 && !(await s.textContent('#ticketTable')).includes('missed payment'), 'search by email');
+  await s.goto(B + '/staff/tickets?view=all&q=Thompson'); ok((await s.textContent('#ticketTable')).includes('I want to cancel'), 'search by member name');
+  await s.goto(B + '/staff/tickets?view=all&q=missed'); ok((await s.textContent('#ticketTable')).includes('missed payment'), 'search by words');
+  await s.goto(B + '/staff/tickets?view=done'); ok((await s.textContent('#ticketTable')).includes('I want to cancel'), 'closed ticket in Resolved view');
+  await s.goto(B + '/staff/tickets?view=mine'); ok((await s.textContent('#ticketTable')).includes('missed payment') && !(await s.textContent('#ticketTable')).includes('I want to cancel'), 'Mine view');
+  await s.screenshot({ path: __dirname + '/shots/tickets.png', fullPage: true });
+
+  await s.goto(B + '/staff/lookup?q=NAB-1364'); await s.waitForTimeout(1200);
+  ok((await s.textContent('#pTickets')).includes('#' + num), 'member lookup lists their tickets');
+  const sn3 = await s.evaluate(() => NABSTAFF.nonce);
+  const tid2 = Object.keys(st().posts).find(k => st().pmeta[k] && st().pmeta[k]._num == num2);
+  ok((await (await s.request.post(B + '/wp-admin/admin-ajax.php', { form: { action: 'nab_staff', do: 'ticket_delete', nonce: sn3, id: tid2 } })).json()).success === false, 'staff cannot delete tickets');
+  await m.goto(B + '/staff/ticket?t=' + num2); await Promise.all([m.waitForNavigation(), m.click('#tDelete')]);
+  ok(!st().posts[tid2], 'manager deleted the ticket');
+  await m.goto(B + '/staff/ticket?t=' + num2); ok((await m.textContent('main')).includes("doesn't exist"), 'deleted ticket page says so');
+  ok(!s.errs.length && !m.errs.length, 'no JS errors on tickets ' + s.errs.concat(m.errs).join(';'));
 
   // Member and guest are kept out
   const mem = await as(10, ''); ok(!(await mem.content()).includes('Staff Portal</span>'), 'member cannot open staff portal');

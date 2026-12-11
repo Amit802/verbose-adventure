@@ -165,18 +165,6 @@ function nab_register_all_acf_fields() {
             [ 'key'=>'f_nab_vid7_url',   'label'=>'Video 7 URL',   'name'=>'nab_vid7_url',   'type'=>'url', 'wrapper'=>['width'=>'70'] ],
             [ 'key'=>'f_nab_vid7_thumb', 'label'=>'Video 7 Thumbnail', 'name'=>'nab_vid7_thumb', 'type'=>'image', 'wrapper'=>['width'=>'30'], 'return_format'=>'url' ],
 
-            /* ── Tab: Support Center (Freshdesk) ── */
-            [ 'key'=>'f_nab_t_fd', 'label'=>'Support Center', 'name'=>'', 'type'=>'tab', 'placement'=>'left', 'endpoint'=>0 ],
-
-            [ 'key'=>'f_nab_fd_key', 'label'=>'Freshdesk API Key', 'name'=>'nab_freshdesk_key',
-              'type'=>'password', 'wrapper'=>['width'=>'50'],
-              'default_value'=>'0D70ZUpg0Ka68uSDsDk_',
-              'instructions'=>'Get from Freshdesk → Profile Settings → API Key.' ],
-
-            [ 'key'=>'f_nab_fd_domain', 'label'=>'Freshdesk Account URL', 'name'=>'nab_freshdesk_domain',
-              'type'=>'text', 'default_value'=>'nabsolutions.freshdesk.com', 'wrapper'=>['width'=>'50'],
-              'instructions'=>'Your Freshdesk subdomain e.g. nabsolutions.freshdesk.com' ],
-
             /* ── Tab: OpenAI / AI Features ── */
             [ 'key'=>'f_nab_t_ai', 'label'=>'OpenAI / AI Features', 'name'=>'', 'type'=>'tab', 'placement'=>'left', 'endpoint'=>0 ],
 

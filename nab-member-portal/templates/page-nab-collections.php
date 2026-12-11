@@ -2,10 +2,10 @@
 /**
  * Template Name: NAB Collection Assistance
  * Phase 2, item 7. Members tell us about a debt that is with a collection
- * agency; Customer Care gets a Freshdesk ticket and contacts them. The page
+ * agency; Customer Care gets a ticket in the staff portal and contacts them. The page
  * also explains the member's rights and links to the Dispute Center.
  *
- * Data:   inc/collections.php (user meta nab_collection_requests + Freshdesk).
+ * Data:   inc/collections.php (user meta nab_collection_requests + staff portal tickets).
  * Script: assets/js/nab-collections.js (enqueued in inc/ajax-handlers.php)
  *
  * @package NAB_Member_Portal

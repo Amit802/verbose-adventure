@@ -21,10 +21,10 @@ function nab_staff_docs( $only_ai = false ) {
 }
 
 function nab_staff_doc_view( $p ) {
-    $text = (string) $p->post_content;
+    $text = nab_staff_content( $p );
     return [
         'id'      => (int) $p->ID,
-        'title'   => get_the_title( $p ),
+        'title'   => nab_staff_title( $p ),
         'ext'     => strtoupper( (string) get_post_meta( $p->ID, '_ext', true ) ?: 'TXT' ),
         'by'      => nab_staff_person( $p->post_author )['name'],
         'updated' => wp_date( 'M j, Y', strtotime( $p->post_modified_gmt . ' UTC' ) ),
@@ -157,7 +157,7 @@ function nab_staff_doc_upload() {
 function nab_staff_doc_get_text( $id ) {
     $p = get_post( $id );
     if ( ! $p || $p->post_type !== 'nab_staff_doc' ) return [ 'error' => 'Document not found.' ];
-    return [ 'title' => get_the_title( $p ), 'text' => (string) $p->post_content ];
+    return [ 'title' => nab_staff_title( $p ), 'text' => nab_staff_content( $p ) ];
 }
 
 function nab_staff_doc_save_text( $id ) {

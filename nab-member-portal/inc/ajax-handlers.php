@@ -507,121 +507,7 @@ add_action( 'wp_ajax_nab_card_assistant', function() {
     wp_send_json_success( [ 'reply' => wp_kses_post( $reply ) ] );
 } );
 
-/* ═══════════════════════════════════════════════════════════════════
-   FRESHDESK, settings (one place; used by Support Center and Collection Assistance)
-   ═══════════════════════════════════════════════════════════════════ */
-function nab_freshdesk_config() {
-    $dash_pages = get_pages( [ 'meta_key' => '_wp_page_template', 'meta_value' => 'nab-dashboard', 'number' => 1 ] );
-    $dash_id    = ! empty( $dash_pages ) ? $dash_pages[0]->ID : 0;
-    $fd_key     = ( $dash_id && function_exists( 'get_field' ) ) ? get_field( 'nab_freshdesk_key',    $dash_id ) : '';
-    $fd_domain  = ( $dash_id && function_exists( 'get_field' ) ) ? get_field( 'nab_freshdesk_domain', $dash_id ) : '';
-
-    // Fallback to hardcoded credentials if ACF not configured yet
-    if ( ! $fd_key )    $fd_key    = '0D70ZUpg0Ka68uSDsDk_';
-    if ( ! $fd_domain ) $fd_domain = 'nabsolutions.freshdesk.com';
-    return [ $fd_key, $fd_domain ];
-}
-
-/* ═══════════════════════════════════════════════════════════════════
-   FRESHDESK, SUBMIT TICKET
-   ═══════════════════════════════════════════════════════════════════ */
-add_action( 'wp_ajax_nab_freshdesk_submit', function() {
-    // Prevent any caching of this AJAX response
-    nocache_headers();
-    $nonce = $_POST['nonce'] ?? '';
-    if ( ! wp_verify_nonce( $nonce, 'nab_freshdesk_action' ) && ! wp_verify_nonce( $nonce, 'nab_portal_nonce' ) ) {
-        wp_send_json_error( [ 'message' => 'Security check failed. Please refresh the page and try again.' ] );
-        return;
-    }
-
-    list( $fd_key, $fd_domain ) = nab_freshdesk_config();
-
-    $first    = sanitize_text_field( $_POST['first']    ?? '' );
-    $last     = sanitize_text_field( $_POST['last']     ?? '' );
-    $email    = sanitize_email(      $_POST['email']    ?? '' );
-    $category = sanitize_text_field( $_POST['category'] ?? '' );
-    $subject  = sanitize_text_field( $_POST['subject']  ?? '' );
-    $message  = sanitize_textarea_field( $_POST['message'] ?? '' );
-
-    if ( ! $first || ! $last || ! $email || ! $category || ! $subject || ! $message ) {
-        wp_send_json_error( [ 'message' => 'Please fill in all fields.' ] );
-        return;
-    }
-
-    $uid  = get_current_user_id();
-    $body = [
-        'name'        => trim( "$first $last" ),
-        'email'       => $email,
-        'subject'     => "[$category] $subject",
-        'description' => nl2br( esc_html( $message ) ),
-        'status'      => 2, // Open
-        'priority'    => 1, // Low
-        'tags'        => [ 'nab-portal', strtolower( str_replace( ' ', '-', $category ) ) ],
-    ];
-
-    $response = wp_remote_post( 'https://' . $fd_domain . '/api/v2/tickets', [
-        'timeout' => 20,
-        'headers' => [
-            'Content-Type'  => 'application/json',
-            'Authorization' => 'Basic ' . base64_encode( $fd_key . ':X' ),
-        ],
-        'body' => json_encode( $body ),
-    ] );
-
-    if ( is_wp_error( $response ) ) {
-        wp_send_json_error( [ 'message' => 'Could not connect to support system. Please try again.' ] );
-        return;
-    }
-
-    $http   = wp_remote_retrieve_response_code( $response );
-    $result = json_decode( wp_remote_retrieve_body( $response ), true );
-
-    if ( $http === 201 && ! empty( $result['id'] ) ) {
-        // Add portal notification
-        if ( function_exists( 'nab_add_auto_notification' ) ) {
-            nab_add_auto_notification( $uid, 'support', '🎫 Ticket Submitted', "Your ticket #{$result['id']} has been submitted. We'll respond within 1-2 business days." );
-        }
-        wp_send_json_success( [ 'ticket_id' => $result['id'] ] );
-    } else {
-        $err = ! empty( $result['description'] ) ? $result['description'] : ( ! empty( $result['message'] ) ? $result['message'] : 'Failed to submit ticket. Please try again. (Code: ' . $http . ')' );
-        wp_send_json_error( [ 'message' => $err ] );
-    }
-} );
-
-/* ═══════════════════════════════════════════════════════════════════
-   FRESHDESK, GET MEMBER TICKETS
-   ═══════════════════════════════════════════════════════════════════ */
-add_action( 'wp_ajax_nab_freshdesk_tickets', function() {
-    if ( ! wp_verify_nonce( $_POST['nonce'] ?? '', 'nab_freshdesk_action' ) && ! wp_verify_nonce( $_POST['nonce'] ?? '', 'nab_portal_nonce' ) ) {
-        wp_send_json_error( [ 'message' => 'Security check failed.' ] );
-        return;
-    }
-
-    list( $fd_key, $fd_domain ) = nab_freshdesk_config();
-
-    $email    = get_userdata( get_current_user_id() )->user_email;
-    $response = wp_remote_get( 'https://' . $fd_domain . '/api/v2/tickets?email=' . urlencode( $email ) . '&per_page=20&order_by=created_at&order_type=desc', [
-        'timeout' => 20,
-        'headers' => [
-            'Authorization' => 'Basic ' . base64_encode( $fd_key . ':X' ),
-            'Content-Type'  => 'application/json',
-        ],
-    ] );
-
-    if ( is_wp_error( $response ) ) {
-        wp_send_json_error( [ 'message' => 'Could not load tickets.' ] );
-        return;
-    }
-
-    $http    = wp_remote_retrieve_response_code( $response );
-    $tickets = json_decode( wp_remote_retrieve_body( $response ), true );
-
-    if ( $http === 200 ) {
-        wp_send_json_success( [ 'tickets' => is_array( $tickets ) ? $tickets : [] ] );
-    } else {
-        wp_send_json_error( [ 'message' => 'Could not load tickets. Please try again.' ] );
-    }
-} );
+/* Support Center tickets moved to inc/support.php (v1.24.0, Freshdesk removed). */
 
 /* ═══════════════════════════════════════════════════════════
    NONCE REFRESH, nab_get_nonce
@@ -629,8 +515,8 @@ add_action( 'wp_ajax_nab_freshdesk_tickets', function() {
    ═══════════════════════════════════════════════════════════ */
 add_action( 'wp_ajax_nab_get_nonce', function() {
     nocache_headers();
-    $type  = sanitize_text_field( $_GET['type'] ?? 'nab_freshdesk_action' );
-    $allowed = [ 'nab_freshdesk_action', 'nab_ai_chat', 'nab_card_assistant' ];
+    $type  = sanitize_text_field( $_GET['type'] ?? 'nab_support_action' );
+    $allowed = [ 'nab_support_action', 'nab_ai_chat', 'nab_card_assistant' ];
     if ( ! in_array( $type, $allowed, true ) ) {
         wp_send_json_error();
         return;

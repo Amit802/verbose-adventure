@@ -3,6 +3,8 @@
 if ( ! defined( 'ABSPATH' ) ) exit;
 $first  = wp_get_current_user()->first_name ?: 'there';
 $docs   = array_slice( nab_staff_docs(), 0, 3 );
+$mine   = nab_staff_ticket_count( 'mine' );
+$free   = nab_staff_ticket_count( 'unassigned' );
 $topics = array_slice( array_filter( nab_staff_topics(), function ( $t ) { return $t['status'] !== 'done'; } ), 0, 3 );
 ?>
 <section class="screen" id="s-home">
@@ -13,9 +15,9 @@ $topics = array_slice( array_filter( nab_staff_topics(), function ( $t ) { retur
   </div>
 
   <div class="quick">
+    <a class="qcard" href="<?php echo esc_url( nab_staff_url( 'tickets' ) . ( $mine ? '' : '?view=unassigned' ) ); ?>"><?php echo nab_staff_icon( 'ticket', 22 ); ?><b>Tickets</b><span><?php echo esc_html( $mine || $free ? ( $mine ? $mine . ' open ' . ( $mine === 1 ? 'ticket is' : 'tickets are' ) . ' yours' : 'Nothing assigned to you' ) . ( $free ? ', ' . $free . ' waiting for someone to take ' . ( $free === 1 ? 'it' : 'them' ) : '' ) : 'No open tickets right now' ); ?></span></a>
     <a class="qcard" href="<?php echo esc_url( nab_staff_url( 'reply' ) ); ?>"><?php echo nab_staff_icon( 'message', 22 ); ?><b>Answer an email</b><span>Paste a member's email and get a reply based on our policies</span></a>
     <a class="qcard" href="<?php echo esc_url( nab_staff_url( 'lookup' ) ); ?>"><?php echo nab_staff_icon( 'search', 22 ); ?><b>Look up a member</b><span>Membership, access dates, disputes and requests in one place</span></a>
-    <a class="qcard" href="https://nabsolutions.freshdesk.com/a/tickets" target="_blank" rel="noopener"><?php echo nab_staff_icon( 'ticket', 22 ); ?><b>Open Freshdesk</b><span>See and answer member tickets</span></a>
   </div>
 
   <div class="grid2" style="margin-top:16px">

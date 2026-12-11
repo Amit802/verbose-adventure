@@ -1,5 +1,5 @@
 <?php
-/** Member Lookup: search, then one member's details, disputes, requests and Freshdesk tickets. */
+/** Member Lookup: search, then one member's details, disputes, requests and tickets. */
 if ( ! defined( 'ABSPATH' ) ) exit;
 ?>
 <section class="screen" id="s-lookup">
@@ -39,7 +39,7 @@ if ( ! defined( 'ABSPATH' ) ) exit;
       <ul class="list" id="pDisputes"></ul>
       <div class="sec">Collection Assistance</div>
       <ul class="list" id="pCollections"></ul>
-      <div class="sec">Freshdesk tickets</div>
+      <div class="sec">Tickets <a class="link" id="pNewTicket" href="#" style="float:right;font-size:12.5px;text-transform:none;letter-spacing:0">New ticket for this member</a></div>
       <ul class="list" id="pTickets"><li class="muted">Loading…</li></ul>
     </div>
   </div>

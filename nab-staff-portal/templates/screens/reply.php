@@ -18,7 +18,7 @@ $ai_ready = nab_staff_ai_config()['key'] !== '';
   <div class="grid2">
     <div class="card">
       <h2>Customer's email</h2>
-      <p class="hint">Copy it from Freshdesk or Gmail and paste it here.</p>
+      <p class="hint">Copy it from Gmail (or any email) and paste it here. For tickets, use Suggest a reply on the ticket itself.</p>
       <form id="replyForm" autocomplete="off">
         <label class="f">Member's email <span style="font-weight:500;color:var(--text-3)">(optional, adds their account details)</span>
           <input class="in" type="email" name="member" id="memberEmail" placeholder="member@email.com">
@@ -56,7 +56,7 @@ $ai_ready = nab_staff_ai_config()['key'] !== '';
         <div class="row" style="margin-top:14px">
           <button class="btn primary" type="button" id="copy"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>Copy reply</button>
           <button class="btn" type="button" id="again">Try again</button>
-          <span class="copied" id="copied">Copied. Paste it into Freshdesk.</span>
+          <span class="copied" id="copied">Copied. Paste it into your email.</span>
         </div>
       </div>
     </div>

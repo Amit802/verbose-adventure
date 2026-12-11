@@ -125,36 +125,19 @@ function nab_staff_member_profile( $id ) {
     ];
 }
 
-/** The member's Freshdesk tickets (cached for 5 minutes). */
+/** The member's tickets (from our own ticket system, inc/tickets.php). */
 function nab_staff_member_tickets( $email ) {
-    if ( ! function_exists( 'nab_freshdesk_config' ) || ! is_email( $email ) ) return [ 'tickets' => [], 'note' => 'Freshdesk is not connected.' ];
-    $key = 'nab_staff_fd_' . md5( strtolower( $email ) );
-    $hit = get_transient( $key );
-    if ( is_array( $hit ) ) return $hit;
-    list( $fd_key, $fd_domain ) = nab_freshdesk_config();
-    $res = wp_remote_get( 'https://' . $fd_domain . '/api/v2/tickets?email=' . rawurlencode( $email ) . '&per_page=10&order_by=created_at&order_type=desc', [
-        'timeout' => 15,
-        'headers' => [ 'Authorization' => 'Basic ' . base64_encode( $fd_key . ':X' ) ],
-    ] );
-    if ( is_wp_error( $res ) || (int) wp_remote_retrieve_response_code( $res ) !== 200 ) {
-        return [ 'tickets' => [], 'note' => 'Could not load tickets from Freshdesk right now.' ];
-    }
-    $map  = [ 2 => [ 'Open', 'warn' ], 3 => [ 'Pending', 'blue' ], 4 => [ 'Resolved', 'good' ], 5 => [ 'Closed', 'good' ] ];
-    $list = [];
-    foreach ( (array) json_decode( wp_remote_retrieve_body( $res ), true ) as $t ) {
-        if ( ! isset( $t['id'] ) ) continue;
-        $st     = $map[ (int) ( $t['status'] ?? 2 ) ] ?? [ 'Open', 'warn' ];
-        $list[] = [
-            'title'  => (string) ( $t['subject'] ?? 'Ticket' ),
-            'detail' => '#' . (int) $t['id'] . ' · ' . wp_date( 'M j', strtotime( (string) ( $t['created_at'] ?? 'now' ) ) ),
-            'status' => $st[0],
-            'tone'   => $st[1],
-            'url'    => 'https://' . $fd_domain . '/a/tickets/' . (int) $t['id'],
+    $u    = get_user_by( 'email', $email );
+    $list = array_map( function ( $t ) {
+        return [
+            'title'  => $t['subject'],
+            'detail' => '#' . $t['num'] . ' · ' . $t['created'] . ( $t['assigneeName'] ? ' · ' . $t['assigneeName'] : '' ),
+            'status' => $t['statusLabel'],
+            'tone'   => $t['tone'],
+            'url'    => add_query_arg( 't', $t['num'], nab_staff_url( 'ticket' ) ),
         ];
-    }
-    $out = [ 'tickets' => $list, 'note' => $list ? '' : 'No Freshdesk tickets for this email.' ];
-    set_transient( $key, $out, 5 * MINUTE_IN_SECONDS );
-    return $out;
+    }, nab_staff_member_ticket_list( $u ? $u->ID : 0, $email ) );
+    return [ 'tickets' => $list, 'note' => $list ? '' : 'No tickets yet.' ];
 }
 
 /** Resend the "set your password" email. At most once every 10 minutes per member. */

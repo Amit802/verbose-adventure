@@ -119,3 +119,18 @@ add_action( 'init', function () {
     }
     delete_option( 'nab_staff_logo' );
 } );
+
+/**
+ * A post's title and text exactly as typed. get_the_title() adds curly quotes
+ * as HTML codes (Can&#8217;t), and WordPress stores & as &amp; for people
+ * without the unfiltered_html permission, which then shows up double escaped.
+ * We escape everything on output ourselves, so read the raw values decoded.
+ */
+function nab_staff_title( $p ) {
+    $p = get_post( $p );
+    return $p ? html_entity_decode( (string) $p->post_title, ENT_QUOTES, 'UTF-8' ) : '';
+}
+function nab_staff_content( $p ) {
+    $p = get_post( $p );
+    return $p ? html_entity_decode( (string) $p->post_content, ENT_QUOTES, 'UTF-8' ) : '';
+}

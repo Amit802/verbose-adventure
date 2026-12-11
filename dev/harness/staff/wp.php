@@ -69,24 +69,44 @@ function get_users( $a ) {
 
 /* posts */
 class WP_Post { public $ID, $post_type, $post_title, $post_content, $post_author, $post_status, $post_date_gmt, $post_modified_gmt, $post_modified; }
-function get_post( $id ) { $p = S( 'posts' )[ (string) $id ] ?? null; if ( ! $p ) return null; $o = new WP_Post; foreach ( $p as $k => $v ) $o->$k = $v; $o->ID = (int) $id; return $o; }
-function wp_insert_post( $a, $err = false ) { $GLOBALS['S']['seq'] = ( $GLOBALS['S']['seq'] ?? 100 ) + 1; $id = $GLOBALS['S']['seq']; $now = gmdate( 'Y-m-d H:i:s' );
+function get_post( $id ) { if ( $id instanceof WP_Post ) return $id; $p = S( 'posts' )[ (string) $id ] ?? null; if ( ! $p ) return null; $o = new WP_Post; foreach ( $p as $k => $v ) $o->$k = $v; $o->ID = (int) $id; return $o; }
+function wp_insert_post( $a, $err = false ) { if ( ! current_user_can( 'manage_options' ) ) foreach ( [ 'post_title', 'post_content' ] as $f ) if ( isset( $a[ $f ] ) ) $a[ $f ] = str_replace( '&', '&amp;', $a[ $f ] ); /* like kses */ $GLOBALS['S']['seq'] = ( $GLOBALS['S']['seq'] ?? 100 ) + 1; $id = $GLOBALS['S']['seq']; $now = gmdate( 'Y-m-d H:i:s' );
   $GLOBALS['S']['posts'][ (string) $id ] = $a + [ 'post_date_gmt' => $now, 'post_modified_gmt' => $now, 'post_modified' => $now ]; save_state(); return $id; }
 function wp_update_post( $a ) { $id = (string) $a['ID']; unset( $a['ID'] ); $GLOBALS['S']['posts'][ $id ] = array_merge( $GLOBALS['S']['posts'][ $id ], $a, [ 'post_modified_gmt' => gmdate( 'Y-m-d H:i:s' ), 'post_modified' => gmdate( 'Y-m-d H:i:s' ) ] ); save_state(); return (int) $id; }
 function wp_delete_post( $id ) { unset( $GLOBALS['S']['posts'][ (string) $id ], $GLOBALS['S']['pmeta'][ (string) $id ] ); save_state(); return true; }
 function get_post_meta( $id, $k = '', $s = false ) { return S( 'pmeta' )[ (string) $id ][ $k ] ?? ''; }
 function update_post_meta( $id, $k, $v ) { $GLOBALS['S']['pmeta'][ (string) $id ][ $k ] = $v; save_state(); return true; }
 function get_the_title( $p ) { $p = is_object( $p ) ? $p : get_post( $p ); return $p ? $p->post_title : ''; }
+function nab_test_mq( $id, $q ) {
+  if ( isset( $q['key'] ) ) {
+    $v = get_post_meta( $id, $q['key'] ); $v = is_array( $v ) ? '' : (string) $v; $c = strtoupper( $q['compare'] ?? '=' );
+    if ( $c === 'IN' ) return in_array( $v, array_map( 'strval', (array) $q['value'] ), true );
+    if ( $c === 'LIKE' ) return $v !== '' && stripos( $v, (string) $q['value'] ) !== false;
+    return $v === (string) $q['value'];
+  }
+  $or = strtoupper( $q['relation'] ?? 'AND' ) === 'OR'; $any = false; $all = true;
+  foreach ( $q as $k => $sub ) { if ( $k === 'relation' ) continue; $m = nab_test_mq( $id, $sub ); $any = $any || $m; $all = $all && $m; }
+  return $or ? $any : $all;
+}
 function get_posts( $a ) {
   $out = [];
   foreach ( S( 'posts' ) as $id => $p ) {
     if ( $p['post_type'] !== $a['post_type'] || ( $p['post_status'] ?? 'publish' ) !== 'publish' ) continue;
-    if ( isset( $a['meta_query'] ) ) { $q = $a['meta_query'][0]; if ( get_post_meta( $id, $q['key'] ) !== $q['value'] ) continue; }
+    if ( isset( $a['meta_query'] ) && ! nab_test_mq( $id, $a['meta_query'] ) ) continue;
+    if ( isset( $a['post__in'] ) && ! in_array( (int) $id, $a['post__in'], true ) ) continue;
+    if ( ! empty( $a['s'] ) && stripos( $p['post_title'] . ' ' . ( $p['post_content'] ?? '' ), $a['s'] ) === false ) continue;
     $out[] = get_post( $id );
   }
-  usort( $out, function ( $x, $y ) use ( $a ) { $f = ( $a['orderby'] ?? 'date' ) === 'modified' ? 'post_modified_gmt' : 'post_date_gmt'; return strcmp( $y->$f, $x->$f ) ?: $y->ID - $x->ID; } );
-  return array_slice( $out, 0, $a['numberposts'] ?? 5 );
+  usort( $out, function ( $x, $y ) use ( $a ) {
+    if ( ( $a['orderby'] ?? '' ) === 'meta_value_num' ) return ( (float) get_post_meta( $y->ID, $a['meta_key'] ) <=> (float) get_post_meta( $x->ID, $a['meta_key'] ) ) ?: $y->ID - $x->ID;
+    $f = ( $a['orderby'] ?? 'date' ) === 'modified' ? 'post_modified_gmt' : 'post_date_gmt'; return strcmp( $y->$f, $x->$f ) ?: $y->ID - $x->ID; } );
+  $n   = $a['numberposts'] ?? 5;
+  $out = array_slice( $out, $a['offset'] ?? 0, $n < 0 ? null : $n );
+  return ( $a['fields'] ?? '' ) === 'ids' ? array_map( function ( $p ) { return $p->ID; }, $out ) : $out;
 }
+function get_post_field( $f, $id ) { $p = get_post( $id ); return $p ? $p->$f : ''; }
+function selected( $a, $b, $echo = true ) { $r = (string) $a === (string) $b ? ' selected="selected"' : ''; if ( $echo ) echo $r; return $r; }
+function get_permalink( $id ) { return $id === 901 ? '/support/' : '/'; }
 
 /* misc WP */
 function home_url( $p = '' ) { return $p ?: '/'; } function admin_url( $p = '' ) { return '/wp-admin/' . $p; }
@@ -105,7 +125,7 @@ function wp_date( $f, $t = null ) { return date( $f, $t ?? time() ); } function 
 function get_gmt_from_date( $d ) { return $d; } function trailingslashit( $s ) { return rtrim( $s, '/' ) . '/'; } function wp_mkdir_p( $d ) { return @mkdir( $d, 0777, true ); }
 function wp_upload_dir() { return [ 'basedir' => __DIR__ . '/uploads', 'baseurl' => '/up' ]; }
 function delete_option( $k ) { unset( $GLOBALS['S']['opt'][ $k ] ); save_state(); return true; }
-function add_query_arg( $a, $u ) { return $u . ( strpos( $u, '?' ) === false ? '?' : '&' ) . http_build_query( $a ); }
+function add_query_arg( $a, $u, $u2 = null ) { if ( ! is_array( $a ) ) { $a = [ $a => $u ]; $u = $u2; } return $u . ( strpos( $u, '?' ) === false ? '?' : '&' ) . http_build_query( $a ); }
 function wp_create_nonce( $a ) { return 'n-' . $a . '-' . get_current_user_id(); } function wp_verify_nonce( $n, $a ) { return $n === wp_create_nonce( $a ); }
 function check_ajax_referer( $a, $k, $die = true ) { return wp_verify_nonce( $_REQUEST[ $k ] ?? '', $a ); }
 function wp_nonce_url( $u, $a ) { return add_query_arg( [ '_wpnonce' => wp_create_nonce( $a ) ], $u ); }
@@ -138,14 +158,20 @@ function nab_dispute_get_letters( $id ) { return get_user_meta( $id, 'letters' )
 function nab_dispute_types() { return [ 'late' => [ 'label' => 'Late payment error' ], 'notmine' => [ 'label' => 'Not my account' ] ]; }
 function nab_dispute_statuses() { return [ 'ready' => [ 'label' => 'Ready to send' ], 'sent' => [ 'label' => 'Sent' ] ]; }
 function nab_dispute_bureaus() { return [ 'equifax' => [ 'name' => 'Equifax Canada' ], 'transunion' => [ 'name' => 'TransUnion Canada' ] ]; }
-function nab_collection_get( $id ) { return get_user_meta( $id, 'coll' ) ?: []; }
-function nab_collection_public( $l ) { return $l; }
+function mysql2date( $f, $d ) { return date( $f, strtotime( $d ) ); }
 function nab_freshdesk_config() { return [ 'key', 'nabsolutions.freshdesk.com' ]; }
 function nab_portal_ai_config() { return [ 'key' => get_option( 'ai_key', 'sk-test' ), 'model' => 'gpt-4o-mini' ]; }
+function nab_add_auto_notification( $uid, $type, $title, $msg, $d = 0 ) { $GLOBALS['S']['notes'][] = [ $uid, $title ]; save_state(); }
 function nab_dispatch_welcome_email( $id ) { $GLOBALS['S']['mails'][] = $id; save_state(); }
 function nab_portal_tools() { return []; }
+/* Member portal page shell, so the real Support Center template can run here. */
+function nab_send_membership_email( $to, $subj, $body ) { $GLOBALS['S']['mail'][] = [ $to, $subj, $body ]; save_state(); return true; }
+function nab_head_open( $t ) { echo '<!doctype html><html><head><meta charset="utf-8"><title>' . esc_html( $t ) . '</title>'; }
+function body_class( $c = '' ) { echo 'class="' . esc_attr( $c ) . '"'; } function wp_body_open() {} function wp_footer() {} function nab_portal_footer_js() {}
+function nab_render_sidebar( $k ) { echo '<aside>sidebar</aside>'; } function nab_render_notification_bell() {}
+function nab_portal_icon( $n, $s = 16 ) { return ''; } function wp_redirect( $u ) { header( 'Location: ' . $u ); }
 function get_theme_mod( $k, $d = false ) { return get_option( 'theme_' . $k, $d ); }
 function wp_get_attachment_image_url( $id, $size = 'thumbnail' ) { return $id ? '/fx/logo.svg' : false; }
-function get_pages( $a ) { return [ (object) [ 'ID' => 900 ] ]; }
+function get_pages( $a ) { return [ (object) [ 'ID' => ( $a['meta_value'] ?? '' ) === 'nab-support' ? 901 : 900 ] ]; }
 function get_field( $k, $id = 0 ) { return $id === 900 ? get_option( 'acf_' . $k, null ) : null; }
 function get_site_icon_url( $size = 512 ) { return get_option( 'site_icon_url', '' ); }
