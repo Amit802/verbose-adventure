@@ -10,12 +10,21 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   // Manager: documents
   let m = await as(3, 'documents');
   ok(await m.locator('#docEmpty').isVisible(), 'empty documents note');
-  for (const f of ['policy.txt', 'billing.docx', 'faq.pdf']) {
-    await m.setInputFiles('#docFile', F + f); await m.click('#docSave');
-    await m.waitForSelector(`#docTable tr[data-title*="${f.split('.')[0].slice(0,4)}"]`, { timeout: 5000 }).catch(() => {});
-    await m.waitForTimeout(400);
-  }
-  await m.reload();
+  ok((await m.textContent('.drop span')).includes('up to 2 MB each'), 'upload box shows the server limit');
+  // Several files at once, plus one too big for the server: the others still upload.
+  const big = { name: 'huge-scan.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(3 * 1024 * 1024, 65) };
+  const fx = (n, t) => ({ name: n, mimeType: t, buffer: require('fs').readFileSync(F + n) });
+  await m.setInputFiles('#docFile', [fx('policy.txt', 'text/plain'), fx('billing.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), big, fx('faq.pdf', 'application/pdf')]);
+  // Picking the files starts the upload straight away (no Upload click).
+  ok(await m.locator('#upList .up-item').count() === 4 && (await m.textContent('#upList .up-item.bad .up-st')) === 'Too big', 'chosen files listed, big one flagged');
+  await m.waitForFunction(() => / of 4 uploaded/.test(document.getElementById('docMsg').textContent) && !document.getElementById('docSave').disabled, null, { timeout: 15000 }).catch(() => {});
+  const upMsg = await m.textContent('#docMsg');
+  const states = await m.$$eval('#upList .up-st', a => a.map(x => x.textContent));
+  ok(upMsg.startsWith('3 of 4 uploaded') && JSON.stringify(states) === JSON.stringify(['Uploaded', 'Uploaded', 'Not uploaded', 'Uploaded']).replace('Not uploaded', 'Too big'), 'each file shows its result (' + states.join(', ') + ' | ' + upMsg.slice(0, 80) + ')');
+  await m.screenshot({ path: __dirname + '/shots/upload-progress.png' });
+  ok(await m.locator('#docTable tr.is-new').count() === 3 && m.url().includes('documents'), 'new documents added to the list at once, no page refresh');
+  await m.locator('#docTable tr.is-new[data-title*="polic"] [data-act=view]').click(); await m.waitForTimeout(300);
+  ok((await m.inputValue('#dmText')).length > 10, 'a just-added row works (View text)'); await m.click('#dmClose');
   ok(await m.locator('#docTable tbody tr').count() === 3, 'three documents uploaded');
   await m.click('#docPasteBtn'); await m.fill('#docTitle', 'Reply template'); await m.fill('#docPasteBox textarea', 'Sign off with Kind regards, NAB Solutions Customer Care.'); await m.click('#docSave'); await m.waitForTimeout(600); await m.reload();
   ok(await m.locator('#docTable tbody tr').count() === 4, 'pasted text document added');

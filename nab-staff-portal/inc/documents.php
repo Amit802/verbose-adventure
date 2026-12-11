@@ -14,6 +14,20 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 const NAB_STAFF_DOC_MAX_BYTES = 10 * 1024 * 1024;
 
+/**
+ * Largest file we can take: our 10 MB cap, or the server's own PHP limit
+ * (upload_max_filesize / post_max_size) when that is lower. Many hosts set 2 MB.
+ */
+function nab_staff_doc_max_bytes() {
+    $server = function_exists( 'wp_max_upload_size' ) ? (int) wp_max_upload_size() : 0;
+    return $server > 0 ? min( NAB_STAFF_DOC_MAX_BYTES, $server ) : NAB_STAFF_DOC_MAX_BYTES;
+}
+
+/** "2 MB", "10 MB", "512 KB" */
+function nab_staff_doc_size_label( $bytes ) {
+    return $bytes >= 1048576 ? rtrim( rtrim( number_format( $bytes / 1048576, 1 ), '0' ), '.' ) . ' MB' : max( 1, (int) round( $bytes / 1024 ) ) . ' KB';
+}
+
 function nab_staff_docs( $only_ai = false ) {
     $q = [ 'post_type' => 'nab_staff_doc', 'post_status' => 'publish', 'numberposts' => 200, 'orderby' => 'modified', 'order' => 'DESC' ];
     if ( $only_ai ) $q['meta_query'] = [ [ 'key' => '_ai', 'value' => '1' ] ];
@@ -120,12 +134,18 @@ function nab_staff_doc_upload() {
     $pasted = isset( $_POST['text'] ) ? sanitize_textarea_field( wp_unslash( $_POST['text'] ) ) : '';
 
     $ext = ''; $stored = ''; $size = 0; $orig = ''; $text = '';
+    $max = nab_staff_doc_max_bytes();
+    // The server refused the file before we saw it: say why instead of "choose a file".
+    $err = $file ? (int) ( $file['error'] ?? 0 ) : UPLOAD_ERR_NO_FILE;
+    if ( in_array( $err, [ UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE ], true ) ) return [ 'error' => 'This file is bigger than the website allows (' . nab_staff_doc_size_label( $max ) . '). Save it as a smaller PDF, or open it and paste the text instead.' ];
+    if ( $err === UPLOAD_ERR_PARTIAL ) return [ 'error' => 'The upload was cut off. Please try again.' ];
+    if ( in_array( $err, [ UPLOAD_ERR_NO_TMP_DIR, UPLOAD_ERR_CANT_WRITE, UPLOAD_ERR_EXTENSION ], true ) ) return [ 'error' => 'The website could not save the file (server upload setting). Please ask the site admin to check it, or paste the text instead.' ];
     if ( $file && empty( $file['error'] ) && ! empty( $file['tmp_name'] ) && is_uploaded_file( $file['tmp_name'] ) ) {
         $orig = sanitize_file_name( (string) $file['name'] );
         $ext  = strtolower( pathinfo( $orig, PATHINFO_EXTENSION ) );
         if ( ! in_array( $ext, [ 'pdf', 'docx', 'txt' ], true ) ) return [ 'error' => 'Please upload a PDF, Word (.docx) or text file. For an older .doc file, open it in Word and save it as .docx first.' ];
         $size = (int) $file['size'];
-        if ( $size > NAB_STAFF_DOC_MAX_BYTES ) return [ 'error' => 'The file is bigger than 10 MB.' ];
+        if ( $size > $max ) return [ 'error' => 'This file is bigger than the website allows (' . nab_staff_doc_size_label( $max ) . '). Save it as a smaller PDF, or open it and paste the text instead.' ];
         $stored = wp_generate_password( 24, false, false ) . '.' . $ext;
         if ( ! @move_uploaded_file( $file['tmp_name'], nab_staff_docs_dir() . '/' . $stored ) ) return [ 'error' => 'The file could not be saved. Please try again.' ];
         $text = nab_staff_extract_text( nab_staff_docs_dir() . '/' . $stored, $ext );
@@ -151,7 +171,9 @@ function nab_staff_doc_upload() {
     $msg = $text === ''
         ? 'Saved. We could not read any text from this file (it may be a scanned PDF), so please open it and paste the text in, or the assistant won\'t be able to use it.'
         : 'Saved. The assistant will use it from the next reply.';
-    return [ 'message' => $msg, 'doc' => nab_staff_doc_view( get_post( $id ) ), 'noText' => $text === '' ];
+    $doc = nab_staff_doc_view( get_post( $id ) );
+    $doc['fileUrl'] = $doc['hasFile'] ? nab_staff_doc_file_url( $id ) : '';
+    return [ 'message' => $msg, 'doc' => $doc, 'noText' => $text === '' ];
 }
 
 function nab_staff_doc_get_text( $id ) {

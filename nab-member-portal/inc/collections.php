@@ -6,7 +6,7 @@
  * - is saved on the member's profile (user meta nab_collection_requests), so it
  *   always shows on the page;
  * - opens a ticket for Customer Care in the NAB Staff Portal (topic Collection
- *   Assistance, priority Normal). v1.24.0: was a Freshdesk ticket;
+ *   Assistance, priority Normal). v1.28.0: was a Freshdesk ticket;
  * - if the staff portal plugin is off, admin@ gets the request by email instead.
  * The page shows each request with its ticket status.
  *

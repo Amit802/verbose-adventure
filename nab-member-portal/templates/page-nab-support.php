@@ -2,7 +2,7 @@
 /**
  * Template Name: NAB Support Center
  * Members open a ticket, see their tickets and the team's replies, and answer.
- * v1.24.0: tickets live in the NAB Staff Portal (inc/support.php), not Freshdesk.
+ * v1.28.0: tickets live in the NAB Staff Portal (inc/support.php), not Freshdesk.
  *
  * @package NAB_Member_Portal
  * @since   1.6.3

@@ -120,7 +120,7 @@ $edu_modules = [
         'duration' => '8 Min',
         'category' => 'Credit Basics',
         'url'      => ($did && get_field('nab_vid1_url',$did)) ? get_field('nab_vid1_url',$did) : 'https://www.youtube.com/embed/9wjyyDtHZu4',
-        'thumb'    => $did && get_field('nab_vid1_thumb',$did) ? get_field('nab_vid1_thumb',$did) : NAB_URL.'assets/img/modules/module-1.png',
+        'thumb'    => $did && get_field('nab_vid1_thumb',$did) ? get_field('nab_vid1_thumb',$did) : NAB_URL.'assets/img/modules/module-1.jpg',
         'overview' => 'Credit is more than just a number; it is a formal transactional relationship built on documented trust. This module explores how credit works in Canada, why interest exists, and how your financial reputation is tracked.',
         'concepts' => ['The Price of Speed: Interest is the fee you pay for the convenience of using someone else\'s money now.','The Lender\'s Perspective: Every time you borrow, the lender is making a bet on your reliability.','Credit Bureaus as Historians: In Canada, Equifax and TransUnion collect data to build your financial file.','The Credit Score: A three-digit number (300–900) summarizing your financial reputation.'],
         'steps'    => ['Check Both Reports Annually, Equifax and TransUnion do not share data.','Monitor for Accuracy, Review both reports once a year.','Don\'t Fear Checking Your Own Score, it is a soft inquiry with zero impact.'],
@@ -130,7 +130,7 @@ $edu_modules = [
         'duration' => '10 Min',
         'category' => 'Credit Scores',
         'url'      => ($did && get_field('nab_vid2_url',$did)) ? get_field('nab_vid2_url',$did) : 'https://www.youtube.com/embed/aAMOEmWziak',
-        'thumb'    => $did && get_field('nab_vid2_thumb',$did) ? get_field('nab_vid2_thumb',$did) : NAB_URL.'assets/img/modules/module-2.png',
+        'thumb'    => $did && get_field('nab_vid2_thumb',$did) ? get_field('nab_vid2_thumb',$did) : NAB_URL.'assets/img/modules/module-2.jpg',
         'overview' => 'Your credit score is not a mystery, it is a "trust recipe" built from your everyday financial habits. This module breaks down the five main ingredients used to calculate your score in Canada.',
         'concepts' => ['Payment History (35%): The largest piece, measures your consistency in paying bills on time.','Credit Utilization (30%): Keep balances below 30% of your available credit limit.','Length of Credit History (15%): The age of your oldest and newest accounts matters.','Credit Mix & Inquiries (10% each): Different loan types and application frequency make up the final 20%.'],
         'steps'    => ['Prioritize On-Time Payments, set up autopay.','Manage Statement Closings, pay down balances before your statement closes.','Preserve Old Accounts, keep your oldest card open even if rarely used.','Space Out Applications, avoid a rush of new credit applications.'],
@@ -140,7 +140,7 @@ $edu_modules = [
         'duration' => '9 Min',
         'category' => 'Credit Education',
         'url'      => ($did && get_field('nab_vid3_url',$did)) ? get_field('nab_vid3_url',$did) : 'https://www.youtube.com/embed/KNhx-HFivNA',
-        'thumb'    => $did && get_field('nab_vid3_thumb',$did) ? get_field('nab_vid3_thumb',$did) : NAB_URL.'assets/img/modules/module-3.png',
+        'thumb'    => $did && get_field('nab_vid3_thumb',$did) ? get_field('nab_vid3_thumb',$did) : NAB_URL.'assets/img/modules/module-3.jpg',
         'overview' => 'This module replaces financial guesswork with algorithmic facts by tackling the three most dangerous credit myths that can lower scores and drain wealth.',
         'concepts' => ['Hard vs. Soft Inquiries: Applying for new debt triggers a hard inquiry; checking your own score is a harmless soft inquiry.','The 15% History Anchor: Closing old accounts deletes history and spikes your risk profile.','The Utilization Fraction: Closing a card shrinks your total available credit and raises your utilization %.','Payment History Binary: The formula simply asks, did you make at least the minimum payment on time?','The Interest Myth: Carrying a balance earns zero algorithmic favor, interest is tracked in a separate column.'],
         'steps'    => ['Monitor Freely, check your own score frequently.','Preserve Old Accounts, keep them open with at least one small purchase per year.','Avoid Unnecessary Interest, pay your statement balance in full every month.','Stop relying on myths, use mathematical facts to manage your credit profile.'],
@@ -150,7 +150,7 @@ $edu_modules = [
         'duration' => '12 Min',
         'category' => 'Credit Reports',
         'url'      => ($did && get_field('nab_vid4_url',$did)) ? get_field('nab_vid4_url',$did) : 'https://www.youtube.com/embed/5Sc4L2lIOxo',
-        'thumb'    => $did && get_field('nab_vid4_thumb',$did) ? get_field('nab_vid4_thumb',$did) : NAB_URL.'assets/img/modules/module-4.png',
+        'thumb'    => $did && get_field('nab_vid4_thumb',$did) ? get_field('nab_vid4_thumb',$did) : NAB_URL.'assets/img/modules/module-4.jpg',
         'overview' => 'Every Canadian is legally entitled to a free copy of their credit report from both Equifax and TransUnion. This module provides the exact step-by-step process to secure these documents at no cost.',
         'concepts' => ['Legal Entitlement: You have a legal right to access your credit disclosure from both major bureaus for free.','Zero Score Impact: Pulling your own report is a soft inquiry, no penalty.','Security Prerequisites: You will need your SIN, address history, and answers to security questions.','Consumer Disclosure vs. Monitoring: On TransUnion, look for "Consumer Disclosure" not "Credit Monitoring" to avoid fees.','Dispute Rights: Both bureaus provide free online dispute forms if you find errors.'],
         'steps'    => ['Pull Official Baselines from equifax.ca and transunion.ca.','Audit Every Line for incorrect addresses, unfamiliar accounts, or wrong late payment records.','Staggered Strategy, check one bureau in January and the other in July.','Correct to Boost, dispute inaccuracies immediately; corrections can boost your score in 30 days.'],
@@ -160,7 +160,7 @@ $edu_modules = [
         'duration' => '7 Min',
         'category' => 'Credit Reports',
         'url'      => ($did && get_field('nab_vid5_url',$did)) ? get_field('nab_vid5_url',$did) : 'https://www.youtube.com/embed/8_ns3DHBVII',
-        'thumb'    => $did && get_field('nab_vid5_thumb',$did) ? get_field('nab_vid5_thumb',$did) : NAB_URL.'assets/img/modules/module-5.png',
+        'thumb'    => $did && get_field('nab_vid5_thumb',$did) ? get_field('nab_vid5_thumb',$did) : NAB_URL.'assets/img/modules/module-5.jpg',
         'overview' => 'This module guides you through the process of securing official, comprehensive digital copies of your reports from Equifax and TransUnion while avoiding aggressive marketing traps and industry-specific terminology to access your free legal disclosures.',
         'concepts' => ['Preparation is Critical: Credit bureaus use strict security timers, have your documents ready before you start.','Identity Verification: You will be asked time-sensitive questions about exact account balances or loan opening dates.','The Upsell Trap: Bureau websites prioritize paid services, look past these to find the free options.','Consumer Disclosure: On TransUnion, look specifically for the phrase "consumer disclosure".','Delayed Review: Raw credit reports use industry shorthand, organize them first, then decode with guidance.'],
         'steps'    => ['Gather Documents, have your legal name, address, birth date, and a recent statement ready.','Access Equifax at consumer.equifax.ca, select "create a free My Equifax account".','Access TransUnion at transunion.ca, locate the "consumer disclosure" link.','Download and Organize, save both reports as PDFs in a dedicated folder.','Resist Immediate Analysis, wait for proper guidance to decode the data.'],
@@ -170,7 +170,7 @@ $edu_modules = [
         'duration' => '11 Min',
         'category' => 'Credit Inquiries',
         'url'      => ($did && get_field('nab_vid6_url',$did)) ? get_field('nab_vid6_url',$did) : 'https://www.youtube.com/embed/idthInO6S98',
-        'thumb'    => $did && get_field('nab_vid6_thumb',$did) ? get_field('nab_vid6_thumb',$did) : NAB_URL.'assets/img/modules/module-6.png',
+        'thumb'    => $did && get_field('nab_vid6_thumb',$did) ? get_field('nab_vid6_thumb',$did) : NAB_URL.'assets/img/modules/module-6.jpg',
         'overview' => 'Every time your credit file is accessed, it leaves a digital footprint that can either be harmless or a silent drain on your financial standing. This module teaches you to audit every inquiry on your report.',
         'concepts' => ['Inquiry Retention: Credit bureaus log up to 3 years of credit checking history.','Soft Inquiries (Green): Routine checks, invisible to lenders, zero score impact.','Hard Inquiries (Orange): Triggered when you actively apply for new credit, slightly lowers your score.','Penalty Decay: The score penalty from a hard inquiry completely fades within 12 months.','Rate Shopping Exception: Multiple inquiries for the same loan type within 14–45 days count as one hit.','Fraud Detection (Red): Any unrecognized hard inquiry is a warning sign of identity theft.'],
         'steps'    => ['Perform a Color-Coded Audit: green for soft, orange for authorized hard, red for unrecognized inquiries.','Cluster Applications: Consolidate loan shopping into a tight two-week window.','Space Out Credit Cards: Multiple card applications do not qualify for rate shopping exceptions.','Dispute Fraud immediately if you find unauthorized inquiries on your report.'],
@@ -180,7 +180,7 @@ $edu_modules = [
         'duration' => '13 Min',
         'category' => 'Financial Habits',
         'url'      => ($did && get_field('nab_vid7_url',$did)) ? get_field('nab_vid7_url',$did) : 'https://www.youtube.com/embed/eZW2-mcXqz4',
-        'thumb'    => $did && get_field('nab_vid7_thumb',$did) ? get_field('nab_vid7_thumb',$did) : NAB_URL.'assets/img/modules/module-7.png',
+        'thumb'    => $did && get_field('nab_vid7_thumb',$did) ? get_field('nab_vid7_thumb',$did) : NAB_URL.'assets/img/modules/module-7.jpg',
         'overview' => 'This module shifts the focus from unattainable perfection to building resilience through realistic, adaptable, and consistent daily habits that protect your credit profile.',
         'concepts' => ['The Diagnostic Budget: A budget is a diagnostic tool, not a pass/fail test.','The 50/30/20 Framework: 50% needs, 30% wants, 20% savings, adjust as needed for Canadian living costs.','Payment History Core: Consistent on-time payments demonstrate reliability over time.','Active Autopay Management: Autopay requires active engagement, missing alerts can lead to failed payments.','Rent Payment Reporting: Report eligible rent payments to credit bureaus to turn existing habits into credit history.','The Savings Shock Absorber: An emergency fund absorbs financial shocks without damaging your credit.'],
         'steps'    => ['Shift Mindsets, focus on long-term stability through adaptable habits.','Monitor Accounts Regularly, actively engage with automated systems.','Document Existing Habits, use NAB\'\2 rent reporting tool.','Scale Savings Strategically, start with 1 month of essential expenses, then build to 3–6 months.'],
@@ -209,6 +209,7 @@ $can_self_score = ! ( $saved_score && $score_source === 'account' );
 $budget_url     = nab_get_template_url( 'nab-budget' ); // v1.10.0 Budget Planner page, '#' if not created yet
 $payments_url   = nab_get_template_url( 'nab-payments' ); // v1.11.0 Payment Calendar page, '#' if not created yet
 $networth_url   = nab_get_template_url( 'nab-networth' ); // v1.13.0 Net Worth Calculator page, '#' if not created yet
+$rewards_url    = nab_get_template_url( 'nab-card-rewards' ); // v1.24.0 Card Rewards Checker page, '#' if not created yet
 
 $hour     = (int) current_time( 'G' );
 $greeting = $hour < 12 ? 'Morning' : ( $hour < 17 ? 'Afternoon' : 'Evening' );
@@ -1309,6 +1310,7 @@ var nabQuizData = {
           ['#059669','#d1fae5','trending-up','Credit Score Simulator',   "Simulate 'what-if' scenarios for your credit score range.",                                   $link_sim,     '',     'link'],
           ['#1e40af','#dbeafe','car','Auto Loan Matcher',        'Find auto loan offers from Canadian lenders, powered by LoanConnect.',                       $link_loan,    'new',  'link'],
           ['#7c2d92','#f3e8ff','credit-card','Credit Card Matcher',      'Answer 4 questions and get matched to the best Canadian credit card for your profile.',        $link_cards,   'new',  'link'],
+          ['#b45309','#fef3c7','gem','Card Rewards Checker',     'Add the cards in your wallet and see which one earns the most at any store.',                $rewards_url,  'new',  'link'],
           ['#d97706','#fef3c7','book-open','Credit Education Blog',    'Browse articles and tips on credit rebuilding, read right here on your dashboard.',          null,          '',     'blog'],
           ['#be185d','#fce7f3','file-pen-line','DIY Dispute Letter',  'Download ready-to-use dispute letter templates, available right here on your dashboard.',         null,          '',     'diy' ],
           ['#0f766e','#d1fae5','wallet','Monthly Budget Planner', 'Set a monthly budget for each category and see how your spending compares.', $budget_url, 'new', 'link'],
@@ -1318,7 +1320,7 @@ var nabQuizData = {
         ];
         // icon tiles: one colour per tool
         $card_tones = [ 'Credit Report Access' => 'blue', 'Book a Credit Specialist' => 'orange', 'Credit Dispute Center' => 'indigo', 'NAB AI Chatbot' => 'gold',
-          'Utilization Checker' => 'teal', 'Credit Score Simulator' => 'green', 'Auto Loan Matcher' => 'orange', 'Credit Card Matcher' => 'purple', 'Credit Education Blog' => 'yellow',
+          'Utilization Checker' => 'teal', 'Credit Score Simulator' => 'green', 'Auto Loan Matcher' => 'orange', 'Credit Card Matcher' => 'purple', 'Card Rewards Checker' => 'gold', 'Credit Education Blog' => 'yellow',
           'DIY Dispute Letter' => 'pink', 'Monthly Budget Planner' => 'green', 'Payment Calendar' => 'red', 'Net Worth Calculator' => 'indigo', 'Emergency Fund Planner' => 'teal' ];
         foreach ( $cards as $c ) :
           list( $accent, $iconbg, $icon, $title, $desc, $link, $badge, $action ) = $c;

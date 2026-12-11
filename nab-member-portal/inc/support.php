@@ -1,6 +1,6 @@
 <?php
 /**
- * Support Center tickets (v1.24.0). Freshdesk is gone: tickets live in the
+ * Support Center tickets (v1.28.0). Freshdesk is gone: tickets live in the
  * NAB Staff Portal plugin (nab-staff-portal/inc/tickets.php), where the
  * Customer Care team answers them. Members open, read and reply here.
  *

@@ -202,19 +202,155 @@ if ($('lookupForm')) {
 if ($('docTable')) {
   var file = $('docFile');
   if (file) {
-    file.addEventListener('change', function () { $('dropLabel').textContent = this.files[0] ? this.files[0].name : 'Click to choose a file'; });
+    var upForm = $('docUpload'), upList = $('upList'), drop = upForm.querySelector('.drop');
+    var maxBytes = parseInt(upForm.dataset.max, 10) || 10485760, maxLabel = upForm.dataset.maxLabel || '10 MB';
+    var chosen = [], items = [];
+    function sizeLabel(b) { return b >= 1048576 ? (Math.round(b / 104857.6) / 10) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+    function extOf(n) { var e = (n.split('.').pop() || '').toLowerCase(); return e === 'docx' ? 'DOC' : e.toUpperCase().slice(0, 4); }
+    /** Status of one file in the list: wait | busy | ok | warn | bad */
+    function setItem(i, state, text, pctDone, why) {
+      var it = items[i]; if (!it) return;
+      it.li.className = 'up-item' + (state === 'wait' ? '' : ' ' + state);
+      it.st.textContent = '';
+      if (state === 'busy') { var sp = el('span', 'spin dark'); it.st.appendChild(sp); }
+      it.st.appendChild(document.createTextNode(text));
+      it.bar.className = pctDone == null && state === 'busy' ? 'wait' : '';
+      it.bar.style.width = (pctDone == null ? (state === 'wait' ? 0 : 100) : pctDone) + '%';
+      if (why) { var w = it.li.querySelector('.up-why') || it.li.appendChild(el('div', 'up-why')); w.textContent = why; }
+    }
+    function showChosen(files) {
+      chosen = [].slice.call(files || []); items = []; upList.textContent = '';
+      var n = chosen.length;
+      $('dropLabel').textContent = n === 1 ? 'Uploading 1 file' : n > 1 ? 'Uploading ' + n + ' files' : 'Click to upload files, or drop them here';
+      $('docTitle').disabled = n > 1;
+      $('docTitle').placeholder = n > 1 ? 'Each document is named after its file' : 'Document name (optional: type it before picking the file)';
+      $('docMsg').textContent = ''; $('docMsg').className = 'form-msg up-msg';
+      show(upList, n > 0);
+      chosen.forEach(function (f, i) {
+        var li = el('li', 'up-item'), ic = el('span', 'ficon ' + (extOf(f.name) === 'PDF' ? 'pdf' : 'doc'), extOf(f.name));
+        var mid = el('div'), st = el('span', 'up-st'), barWrap = el('div', 'up-bar'), bar = el('i');
+        mid.appendChild(el('div', 'up-name', f.name)); mid.appendChild(el('div', 'up-size', sizeLabel(f.size)));
+        barWrap.appendChild(bar); mid.appendChild(barWrap);
+        li.appendChild(ic); li.appendChild(mid); li.appendChild(st); upList.appendChild(li);
+        items.push({ li: li, st: st, bar: bar });
+        if (f.size > maxBytes) setItem(i, 'bad', 'Too big', null, 'Bigger than ' + maxLabel + '. Save it as a smaller file, or open it and paste the text instead.');
+        else setItem(i, 'wait', 'Ready');
+      });
+      $('docSaveTxt').textContent = n > 1 ? 'Upload ' + n + ' files' : 'Upload';
+    }
+    // Uploading starts as soon as files are chosen or dropped (no extra click).
+    var uploading = false;
+    function chooseAndUpload(files) { if (uploading) return; showChosen(files); if (chosen.length) upForm.requestSubmit ? upForm.requestSubmit() : upForm.dispatchEvent(new Event('submit', { cancelable: true })); }
+    file.addEventListener('change', function () { chooseAndUpload(this.files); });
+    ['dragenter', 'dragover'].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.add('drag'); }); });
+    ['dragleave', 'drop'].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.remove('drag'); }); });
+    drop.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files.length) { try { file.files = e.dataTransfer.files; } catch (er) {} chooseAndUpload(e.dataTransfer.files); } });
     $('docPasteBtn').addEventListener('click', function () { show($('docPasteBox'), $('docPasteBox').hidden); });
-    $('docUpload').addEventListener('submit', function (e) {
+
+    /** Same as post(), with upload progress (fetch can't report it). */
+    function postWithProgress(task, fd, onProgress) {
+      return new Promise(function (resolve, reject) {
+        fd.append('action', 'nab_staff'); fd.append('do', task); fd.append('nonce', CFG.nonce);
+        var x = new XMLHttpRequest();
+        x.open('POST', CFG.ajax); x.withCredentials = true;
+        x.upload.onprogress = function (e) { if (e.lengthComputable) onProgress(Math.round(e.loaded / e.total * 100)); };
+        x.upload.onload = function () { onProgress(100); };
+        x.onload = function () {
+          var j = null; try { j = JSON.parse(x.responseText); } catch (er) {}
+          if (j && j.success) return resolve(j.data);
+          if (!j && (x.status === 413 || x.responseText === '0' || x.responseText === '-1')) return reject(new Error('The website refused this file. It is probably too big for the server (' + maxLabel + ').'));
+          reject(new Error((j && j.data && j.data.message) || 'Something went wrong. Please try again.'));
+        };
+        x.onerror = function () { reject(new Error('Connection problem. Please check your internet and try again.')); };
+        x.send(fd);
+      });
+    }
+    function busy(on, text) {
+      $('docSave').disabled = on; $('docPasteBtn').disabled = on; file.disabled = on;
+      upForm.querySelector('.spin').hidden = !on;
+      $('docSaveTxt').textContent = on ? text : (chosen.length > 1 ? 'Upload ' + chosen.length + ' files' : 'Upload');
+    }
+    /** Put a just-uploaded document at the top of the table (same markup as documents.php), no page refresh. */
+    function addRow(d) {
+      if (!d || !d.id) return;
+      var tbody = document.querySelector('#docTable tbody'), ext = d.ext === 'DOCX' ? 'DOC' : d.ext;
+      var tr = el('tr', 'is-new'); tr.dataset.id = d.id; tr.dataset.title = String(d.title).toLowerCase();
+      var td = el('td'), wrap = el('div', 'file'), box = el('div'), acts = el('div', 'doc-actions');
+      wrap.appendChild(el('span', 'ficon ' + (d.ext === 'PDF' ? 'pdf' : 'doc'), ext));
+      box.appendChild(el('span', 'doc-title', d.title)); box.appendChild(el('span', 'new-tag', 'New'));
+      function btn(text, act, cls) { var b = el('button', 'linkbtn' + (cls ? ' ' + cls : ''), text); b.type = 'button'; b.dataset.act = act; return b; }
+      function dot() { return document.createTextNode(' \u00b7 '); }
+      acts.appendChild(btn('View text', 'view'));
+      if (d.fileUrl) { acts.appendChild(dot()); var a = el('a', 'linkbtn', 'Download'); a.href = d.fileUrl; acts.appendChild(a); }
+      acts.appendChild(dot()); acts.appendChild(btn('Edit text', 'edit'));
+      acts.appendChild(dot()); acts.appendChild(btn('Delete', 'delete', 'danger'));
+      if (!d.words) { acts.appendChild(document.createTextNode(' ')); acts.appendChild(badge('No text', 'warn')); }
+      box.appendChild(acts); wrap.appendChild(box); td.appendChild(wrap); tr.appendChild(td);
+      tr.appendChild(el('td', '', d.by)); tr.appendChild(el('td', '', d.updated));
+      var tdS = el('td'); tdS.style.textAlign = 'right';
+      var sw = el('button', 'switch' + (d.ai ? '' : ' off')); sw.type = 'button'; sw.dataset.act = 'toggle'; sw.setAttribute('aria-label', 'Used by the assistant');
+      tdS.appendChild(sw); tr.appendChild(tdS);
+      tbody.insertBefore(tr, tbody.firstChild);
+      show($('docEmpty'), false);
+    }
+    /** Reset the form for the next upload, keeping the per-file results on screen. */
+    function resetForm() {
+      chosen = []; try { file.value = ''; } catch (er) {}
+      $('dropLabel').textContent = 'Click to upload more files, or drop them here';
+      $('docTitle').disabled = false; $('docTitle').value = ''; $('docTitle').placeholder = 'Document name (optional: type it before picking the file)';
+      $('docSaveTxt').textContent = 'Upload';
+    }
+
+    upForm.addEventListener('submit', function (e) {
       e.preventDefault();
-      var fd = new FormData(this), msg = $('docMsg');
-      if (!file.files[0] && !(fd.get('text') || '').trim()) { msg.textContent = 'Choose a file, or paste the text.'; msg.className = 'form-msg bad'; return; }
-      if (!file.files[0]) fd.delete('file');
-      $('docSave').disabled = true; msg.textContent = 'Uploading…'; msg.className = 'form-msg';
-      post('doc_upload', fd).then(function (d) {
-        msg.textContent = d.message; msg.className = 'form-msg ' + (d.noText ? 'bad' : 'ok');
-        setTimeout(function () { location.reload(); }, d.noText ? 2600 : 900);
-      }).catch(function (e) { msg.textContent = e.message; msg.className = 'form-msg bad'; })
-        .then(function () { $('docSave').disabled = false; });
+      var msg = $('docMsg'), text = (upForm.elements.text.value || '').trim();
+      if (uploading) return;
+      if (!chosen.length && !text) { file.click(); return; } // nothing yet: open the file picker
+      // Pasted text (no file): one document.
+      if (!chosen.length) {
+        var fd = new FormData(upForm); fd.delete('file');
+        busy(true, 'Saving…'); msg.textContent = ''; msg.className = 'form-msg up-msg';
+        post('doc_upload', fd).then(function (d) {
+          addRow(d.doc); busy(false);
+          upForm.elements.text.value = ''; $('docTitle').value = ''; show($('docPasteBox'), false);
+          msg.textContent = 'Saved. It\u2019s at the top of the list, marked New.'; msg.className = 'form-msg up-msg ok';
+        }).catch(function (er) { msg.textContent = er.message; msg.className = 'form-msg up-msg bad'; busy(false); });
+        return;
+      }
+      // Files: one after another, so a big or broken file doesn't stop the rest.
+      var ids = [], failed = 0, warned = 0, single = chosen.length === 1;
+      uploading = true;
+      msg.textContent = ''; msg.className = 'form-msg up-msg';
+      function next(i) {
+        if (i >= chosen.length) return done();
+        var f = chosen[i];
+        busy(true, single ? 'Uploading…' : 'Uploading ' + (i + 1) + ' of ' + chosen.length + '…');
+        if (f.size > maxBytes) { failed++; return next(i + 1); } // already marked "Too big"
+        setItem(i, 'busy', 'Uploading 0%', 0);
+        var fd = new FormData();
+        fd.append('file', f, f.name);
+        if (single) fd.append('title', $('docTitle').value);
+        postWithProgress('doc_upload', fd, function (pc) {
+          setItem(i, 'busy', pc < 100 ? 'Uploading ' + pc + '%' : 'Reading the text…', pc < 100 ? pc : null);
+        }).then(function (d) {
+          if (d.doc && d.doc.id) { ids.push(d.doc.id); addRow(d.doc); }
+          if (d.noText) { warned++; setItem(i, 'warn', 'Saved, no text', null, 'We couldn’t read any text from it (maybe a scanned PDF). Open it with Edit text and paste the text in, or the assistant can’t use it.'); }
+          else setItem(i, 'ok', 'Uploaded');
+        }, function (er) { failed++; setItem(i, 'bad', 'Not uploaded', null, er.message); })
+          .then(function () { next(i + 1); });
+      }
+      function done() {
+        var n = chosen.length, ok = ids.length;
+        uploading = false; resetForm(); busy(false);
+        if (ok === n && !warned) {
+          msg.textContent = (n === 1 ? 'Uploaded. ' : 'All ' + n + ' files uploaded. ') + 'You\u2019ll find ' + (n === 1 ? 'it' : 'them') + ' at the top of the list, marked New. The assistant uses ' + (n === 1 ? 'it' : 'them') + ' from the next reply.';
+          msg.className = 'form-msg up-msg ok';
+        } else {
+          msg.textContent = ok + ' of ' + n + ' uploaded.' + (failed ? ' See the red files above for why.' : '') + (warned ? ' Check the files marked "no text".' : '');
+          msg.className = 'form-msg up-msg ' + (ok ? 'ok' : 'bad');
+        }
+      }
+      next(0);
     });
   }
   $('docSearch').addEventListener('input', function () {
