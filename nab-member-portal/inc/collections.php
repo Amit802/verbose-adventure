@@ -3,12 +3,11 @@
  * Collection Assistance (v1.22.0). Roadmap item 7.
  *
  * Members tell us about a debt that is with a collection agency. Each request:
- * - is saved on the member's profile (user meta nab_collection_requests), so it
- *   always shows on the page even if Freshdesk is down;
- * - opens a Freshdesk ticket for Customer Care ("[Collection Assistance] ...",
- *   tags nab-portal + collection-assistance, priority Medium);
- * - if Freshdesk can't be reached, admin@ gets the request by email instead.
- * The page shows each request with its Freshdesk status.
+ * - is saved on the member's profile (user meta nab_collection_requests);
+ * - v1.27.0: opens a ticket in our own ticket system (inc/tickets.php, category
+ *   "Collection Assistance"), which the team answers in the Staff Portal. Before
+ *   v1.27.0 this was a Freshdesk ticket.
+ * The page shows each request with its ticket status.
  *
  * @package NAB_Member_Portal
  * @since   1.22.0
@@ -130,32 +129,19 @@ add_action( 'wp_ajax_nab_collection_submit', function () {
     $recent = array_filter( $list, function ( $x ) { return strtotime( $x['created'] ) > current_time( 'timestamp' ) - HOUR_IN_SECONDS; } );
     if ( count( $recent ) >= 5 ) wp_send_json_error( [ 'message' => "You've sent several requests in the last hour. Our team will be in touch soon." ] );
 
-    // Freshdesk ticket for Customer Care
-    list( $fd_key, $fd_domain ) = nab_freshdesk_config();
-    $response = wp_remote_post( 'https://' . $fd_domain . '/api/v2/tickets', [
-        'timeout' => 20,
-        'headers' => [ 'Content-Type' => 'application/json', 'Authorization' => 'Basic ' . base64_encode( $fd_key . ':X' ) ],
-        // Same fields as the Support Center ticket, which Freshdesk already accepts.
-        // The phone number is in the description; an empty "phone" field would be rejected.
-        'body'    => wp_json_encode( [
-            'name'        => $r['name'] ?: $user->display_name,
-            'email'       => $user->user_email,
-            'subject'     => '[Collection Assistance] ' . $r['agency'] . ( $r['amount'] > 0 ? ' ($' . number_format( $r['amount'], 2 ) . ')' : '' ),
-            'description' => nab_collection_summary_html( $r, $user ),
-            'status'      => 2, // Open
-            'priority'    => 2, // Medium
-            'tags'        => [ 'nab-portal', 'collection-assistance' ],
-        ] ),
-    ] );
-    $result = is_wp_error( $response ) ? null : json_decode( wp_remote_retrieve_body( $response ), true );
-    if ( ! is_wp_error( $response ) && (int) wp_remote_retrieve_response_code( $response ) === 201 && ! empty( $result['id'] ) ) {
-        $r['ticket'] = (int) $result['id'];
-    } else {
-        error_log( '[NAB Collection Assistance] Freshdesk ticket failed: ' . ( is_wp_error( $response ) ? $response->get_error_message() : wp_remote_retrieve_response_code( $response ) . ' ' . wp_remote_retrieve_body( $response ) ) );
-        // Freshdesk unavailable: email the request so it's never lost.
-        if ( function_exists( 'nab_send_membership_email' ) ) {
-            nab_send_membership_email( 'admin@nabsolutions.ca', 'Collection Assistance request, ' . $r['name'], "Freshdesk could not be reached, so this request came by email instead.\n\n" . nab_collection_summary_html( $r, $user ) );
-        }
+    // A ticket for Customer Care in our own ticket system (v1.27.0, replaces Freshdesk).
+    $tid = function_exists( 'nab_ticket_create' ) ? nab_ticket_create( $uid, [
+        'subject'  => 'Collection Assistance: ' . $r['agency'] . ( $r['amount'] > 0 ? ' ($' . number_format( $r['amount'], 2 ) . ')' : '' ),
+        'category' => 'Collection Assistance',
+        'message'  => nab_collection_summary_text( $r, $user ),
+        'source'   => 'collections',
+    ] ) : 0;
+    if ( $tid ) {
+        $r['tid']    = $tid;
+        $r['ticket'] = nab_ticket_number( $tid );
+    } elseif ( function_exists( 'nab_send_membership_email' ) ) {
+        // Should not happen, but never lose a request.
+        nab_send_membership_email( 'admin@nabsolutions.ca', 'Collection Assistance request, ' . $r['name'], nab_collection_summary_html( $r, $user ) );
     }
 
     array_unshift( $list, $r );
@@ -171,37 +157,24 @@ add_action( 'wp_ajax_nab_collection_submit', function () {
 } );
 
 /* ═══════════════════════════════════════════════════════════
-   AJAX: the member's requests, with the latest Freshdesk status
+   AJAX: the member's requests, with the latest ticket status
    ═══════════════════════════════════════════════════════════ */
 add_action( 'wp_ajax_nab_collection_list', function () {
     check_ajax_referer( 'nab_portal_nonce', 'nonce' );
-    $uid  = get_current_user_id();
-    $list = nab_collection_get( $uid );
-    $user = get_userdata( $uid );
-    if ( $list && $user && array_filter( array_column( $list, 'ticket' ) ) ) {
-        list( $fd_key, $fd_domain ) = nab_freshdesk_config();
-        $response = wp_remote_get( 'https://' . $fd_domain . '/api/v2/tickets?email=' . rawurlencode( $user->user_email ) . '&per_page=50&order_by=created_at&order_type=desc', [
-            'timeout' => 15,
-            'headers' => [ 'Authorization' => 'Basic ' . base64_encode( $fd_key . ':X' ) ],
-        ] );
-        if ( ! is_wp_error( $response ) && (int) wp_remote_retrieve_response_code( $response ) === 200 ) {
-            $status = [];
-            foreach ( (array) json_decode( wp_remote_retrieve_body( $response ), true ) as $t ) {
-                if ( isset( $t['id'], $t['status'] ) ) $status[ (int) $t['id'] ] = (int) $t['status'];
-            }
-            $changed = false;
-            foreach ( $list as &$r ) {
-                if ( $r['ticket'] && isset( $status[ $r['ticket'] ] ) && $status[ $r['ticket'] ] !== (int) $r['status'] ) {
-                    $r['status'] = $status[ $r['ticket'] ];
-                    $changed     = true;
-                }
-            }
-            unset( $r );
-            if ( $changed ) nab_collection_save( $uid, $list );
-        }
-    }
-    wp_send_json_success( [ 'requests' => nab_collection_public( $list ) ] );
+    wp_send_json_success( [ 'requests' => nab_collection_public( nab_collection_get( get_current_user_id() ) ) ] );
 } );
+
+/** Freshdesk-style status number (2 open, 3 pending, 5 closed) from our ticket, so old saved requests still read the same. */
+function nab_collection_ticket_status( $r ) {
+    if ( empty( $r['tid'] ) || ! function_exists( 'nab_ticket_post' ) || ! nab_ticket_post( $r['tid'] ) ) return (int) ( $r['status'] ?? 2 );
+    $s = (string) get_post_meta( (int) $r['tid'], '_t_status', true );
+    return [ 'open' => 2, 'waiting' => 3, 'closed' => 5 ][ $s ] ?? 2;
+}
+
+/** The request as plain text, for the ticket. */
+function nab_collection_summary_text( $r, $user ) {
+    return trim( wp_strip_all_tags( str_replace( [ '</td><td>', '</tr>', '<br />', '</p>' ], [ ': ', "\n", "\n", "\n" ], nab_collection_summary_html( $r, $user ) ) ) );
+}
 
 /** What the page needs to show a request. */
 function nab_collection_public( $list ) {
@@ -213,8 +186,8 @@ function nab_collection_public( $list ) {
             'date'    => mysql2date( 'M j, Y', $r['created'] ),
             'help'    => array_map( function ( $k ) use ( $o ) { return $o['help'][ $k ] ?? $k; }, (array) $r['help'] ),
             'ticket'  => (int) $r['ticket'],
-            'status'  => $r['ticket'] ? nab_collection_status_label( $r['status'] ) : 'Sent to our team',
-            'done'    => in_array( (int) $r['status'], [ 4, 5 ], true ),
+            'status'  => $r['ticket'] ? nab_collection_status_label( nab_collection_ticket_status( $r ) ) : 'Sent to our team',
+            'done'    => in_array( nab_collection_ticket_status( $r ), [ 4, 5 ], true ),
         ];
     }, $list );
 }

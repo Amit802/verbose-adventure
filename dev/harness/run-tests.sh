@@ -29,7 +29,7 @@ done
 grep -i "fatal\|warning\|notice\|deprecated" server.log && fail=1
 
 echo "== Browser flows"
-for s in flows.js loancalc.js cardrewards.js cancelflow.js dispute2.js collections.js unlock.js; do
+for s in flows.js loancalc.js cardrewards.js tickets.js cancelflow.js dispute2.js collections.js unlock.js; do
   rm -f meta.json
   echo "-- $s"; timeout 240 node "$s" 2>&1 | tail -3
 done
@@ -53,6 +53,8 @@ sleep 0.2; STF=$(cat staff/.pid); rm -f staff/.pid
 trap 'kill $SRV $ADM $STF 2>/dev/null' EXIT
 for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8096/reset && break; sleep 0.3; done
 timeout 240 node staff/flow.js 2>&1 | grep -v '^PASS' || fail=1
+curl -s -o /dev/null http://127.0.0.1:8096/reset
+timeout 240 node staff/tickets.js 2>&1 | grep -v '^PASS' || fail=1
 grep -iE "fatal|warning|deprecated" staff/server.log && fail=1
 
 [ $fail = 0 ] && echo "== DONE: no lint/page errors (read the flow output above for ERRORS: [])" || echo "== SOME CHECKS FAILED"

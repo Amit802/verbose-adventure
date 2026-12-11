@@ -22,5 +22,6 @@ WordPress plugin for NAB Solutions (nabsolutions.ca, member site members.nabsolu
 $20.45/week membership, paid by PAD only, no refunds. Main products: Lending Finder Program (20+ lenders) and credit education/coaching. Website policy: cancel with 30 days' written notice, access and billing continue 30 days.
 
 ## Open items
+- Support tickets: our own system since v1.27.0 / Staff Portal v1.5.0 (Freshdesk dropped). Members use the Support Center, the team answers in Staff Portal > Tickets.
 - 30-day notice: decided (Dec 2026). Removed from the portal (v1.26.1); remove it from the main site's sign up form (Gravity Forms 3 and 12) too. Membership and PAD agreement text stays as signed. Portal cancel keeps access until the next Friday.
 - Known security issues are listed at the end of DEVELOPER.md.

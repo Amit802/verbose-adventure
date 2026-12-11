@@ -15,6 +15,7 @@ if ( ! file_exists( __DIR__ . '/meta.json' ) ) copy( __DIR__ . '/seed-meta.json'
 $GLOBALS['M'] = file_exists( __DIR__ . '/meta.json' ) ? json_decode( file_get_contents( __DIR__ . '/meta.json' ), true ) : [];
 
 class WP_User { public $ID = 7; public $first_name = 'Jane'; public $last_name = 'Doe'; public $display_name = 'Jane Doe'; public $user_email = 'jane@example.com'; public $user_login = 'jane'; public $user_registered = '2025-03-14 10:00:00'; public $roles = [ 'subscriber' ]; function exists() { return true; } }
+class WP_Post { public $ID = 0; public $post_type = ''; public $post_title = ''; public $post_author = 0; public $post_date_gmt = ''; public $post_modified_gmt = ''; }
 class WP_Error { function __construct( $c = '', $m = '' ) { $this->m = $m; } function get_error_message() { return $this->m; } }
 class WP_REST_Response { function __construct( $d = null, $s = 200 ) {} }
 
@@ -53,9 +54,17 @@ function update_option() { return true; } function delete_option() { return true
 function get_transient() { return false; } function set_transient() { return true; }
 
 function is_page() { return true; } function get_the_ID() { return 1; } function get_queried_object_id() { return 1; }
-function get_post_meta( $id, $k = '', $s = false ) { return $k === '_wp_page_template' ? $GLOBALS['W']['tpl'] : ''; }
-function get_post( $id = 0 ) { return (object) [ 'ID' => 1, 'post_title' => 'Page', 'post_content' => '' ]; }
-function get_post_field() { return ''; } function get_the_title() { return 'Page'; } function get_posts() { return []; } function get_pages( $a = [] ) {
+/* Posts: pages are fake; other post types (support tickets) are stored in meta.json under __posts / __pmeta. */
+function nab_h_save() { file_put_contents( __DIR__ . '/meta.json', json_encode( $GLOBALS['M'] ) ); }
+function get_post_meta( $id, $k = '', $s = false ) { if ( $k === '_wp_page_template' ) return $GLOBALS['W']['tpl']; return $GLOBALS['M']['__pmeta'][ (string) $id ][ $k ] ?? ''; }
+function update_post_meta( $id, $k, $v ) { $GLOBALS['M']['__pmeta'][ (string) $id ][ $k ] = $v; nab_h_save(); return true; }
+function get_post( $id = 0 ) { $p = $GLOBALS['M']['__posts'][ (string) $id ] ?? null; if ( $p ) { $o = new WP_Post; foreach ( $p as $k => $v ) $o->$k = $v; $o->ID = (int) $id; return $o; } return (object) [ 'ID' => 1, 'post_title' => 'Page', 'post_content' => '', 'post_type' => 'page' ]; }
+function wp_insert_post( $a, $err = false ) { $id = ( $GLOBALS['M']['__seq'] ?? 500 ) + 1; $GLOBALS['M']['__seq'] = $id; $now = gmdate( 'Y-m-d H:i:s' );
+  $GLOBALS['M']['__posts'][ (string) $id ] = array_merge( [ 'post_status' => 'publish', 'post_author' => 7, 'post_content' => '' ], $a, [ 'post_date_gmt' => $now, 'post_modified_gmt' => $now, 'post_date' => $now, 'post_modified' => $now ] ); nab_h_save(); return $id; }
+function wp_update_post( $a ) { $id = (string) $a['ID']; unset( $a['ID'] ); if ( ! isset( $GLOBALS['M']['__posts'][ $id ] ) ) return 0; $GLOBALS['M']['__posts'][ $id ] = array_merge( $GLOBALS['M']['__posts'][ $id ], $a, [ 'post_modified_gmt' => gmdate( 'Y-m-d H:i:s' ) ] ); nab_h_save(); return (int) $id; }
+function get_posts( $a = [] ) { $out = []; foreach ( $GLOBALS['M']['__posts'] ?? [] as $id => $p ) { if ( isset( $a['post_type'] ) && $p['post_type'] !== $a['post_type'] ) continue; $out[] = get_post( $id ); }
+  usort( $out, function ( $x, $y ) { return strcmp( $y->post_modified_gmt, $x->post_modified_gmt ) ?: $y->ID - $x->ID; } ); return array_slice( $out, 0, $a['numberposts'] ?? 5 ); }
+function get_post_field() { return ''; } function get_the_title( $p = 0 ) { return is_object( $p ) && isset( $p->post_title ) ? $p->post_title : 'Page'; } function get_pages( $a = [] ) {
     $t = $a['meta_value'] ?? ''; return $t ? [ (object) [ 'ID' => crc32( $t ) ] ] : []; }
 function get_page_by_path() { return (object) [ 'ID' => 2 ]; }
 function get_permalink( $id = 0 ) { return '/page/' . $GLOBALS['W']['tpl']; } function get_page_link( $id = 0 ) { return '#'; }
@@ -120,3 +129,4 @@ function sanitize_file_name( $n ) { return preg_replace( '/[^A-Za-z0-9._-]/', '-
 function wp_doing_ajax(){return false;} function add_users_page(){}
 function remove_action( $h, $cb, $p = 10 ) { return true; } function remove_filter( $h, $cb, $p = 10 ) { return true; }
 function mysql2date( $f, $d ) { return date( $f, strtotime( $d ) ); }
+function absint( $n ) { return abs( (int) $n ); }

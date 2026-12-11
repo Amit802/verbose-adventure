@@ -8,8 +8,11 @@ if ( $uri === '/login' ) { setcookie( 'as', (string) (int) ( $_GET['as'] ?? 0 ),
 if ( $uri === '/reset' ) { @unlink( __DIR__ . '/state.json' ); array_map( 'unlink', array_merge( glob( __DIR__ . '/uploads/nab-staff-docs/*' ) ?: [], glob( __DIR__ . '/uploads/nab-staff-brand/*' ) ?: [] ) ); echo 'ok'; return true; }
 require __DIR__ . '/wp.php';
 if ( ! $GLOBALS['S'] ) { require __DIR__ . '/seed.php'; save_state(); }
+// The tickets live in the member portal; load just that file (the staff portal uses it).
+require dirname( __DIR__, 3 ) . '/nab-member-portal/inc/tickets.php';
 require $P . '/nab-staff-portal.php';
 do_action( 'init' );
+if ( $uri === '/make-ticket' ) { echo nab_ticket_create( (int) ( $_GET['u'] ?? 10 ), [ 'subject' => $_GET['s'] ?? 'Charged twice this week', 'category' => $_GET['c'] ?? 'Billing Issue', 'message' => $_GET['m'] ?? 'Hi, I was charged twice this week. Can you check please?' ] ); exit; }
 try {
   if ( $uri === '/wp-admin/admin-ajax.php' ) { do_action( 'wp_ajax_' . ( $_REQUEST['action'] ?? '' ) ); exit; }
   $u = trim( $uri, '/' );

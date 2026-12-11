@@ -1,8 +1,9 @@
 <?php
 /**
  * Template Name: NAB Support Center
- * Freshdesk-powered ticket submission and tracking.
- * Credentials managed from WP Admin → Dashboard page ACF → Support Center tab.
+ * Ticket submission and tracking. v1.27.0: tickets are saved in our own ticket
+ * system (inc/tickets.php) and answered by the team in the Staff Portal; members
+ * read the replies and answer under My tickets.
  *
  * @package NAB_Member_Portal
  * @since   1.6.3
@@ -22,11 +23,6 @@ $first_name = get_user_meta( $uid, 'nab_first_name', true ) ?: $user->first_name
 $last_name  = get_user_meta( $uid, 'nab_last_name',  true ) ?: $user->last_name  ?: '';
 $email      = $user->user_email;
 
-$dash_pages = get_pages(['meta_key'=>'_wp_page_template','meta_value'=>'nab-dashboard','number'=>1]);
-$dash_id    = !empty($dash_pages) ? $dash_pages[0]->ID : 0;
-$fd_key     = $dash_id ? get_field('nab_freshdesk_key',    $dash_id) : '';
-$fd_domain  = $dash_id ? get_field('nab_freshdesk_domain', $dash_id) : '';
-$has_fd     = !empty($fd_key) && !empty($fd_domain);
 
 $notifications = function_exists('nab_get_user_notifications') ? nab_get_user_notifications($uid) : [];
 
@@ -56,6 +52,23 @@ nab_head_open('Support Center | NAB Member Portal');
 .nab-submit-btn{background:var(--nab-brand);color:#fff;border:none;border-radius:10px;padding:13px 32px;font-size:14px;font-weight:700;cursor:pointer;transition:.15s}
 .nab-submit-btn:hover{background:var(--nab-brand-strong)}
 .nab-submit-btn:disabled{background:var(--nab-text-3);cursor:not-allowed}
+
+/* v1.27.0 ticket threads */
+.nab-ticket-item{cursor:pointer}
+.nab-ticket-item.is-open{cursor:default}
+.nab-ticket-cat{font-size:12px;color:var(--nab-text-3)}
+.nab-ticket-thread{display:none;margin-top:14px;border-top:1px solid var(--nab-line);padding-top:14px}
+.nab-ticket-item.is-open .nab-ticket-thread{display:block}
+.nab-tmsg{border:1px solid var(--nab-line);border-radius:12px;padding:12px 14px;margin-bottom:10px;background:#fff}
+.nab-tmsg.staff{background:#F2F7FC;border-color:#D6E6F5}
+.nab-tmsg-who{font-size:12.5px;font-weight:700;color:var(--nab-text);display:flex;justify-content:space-between;gap:10px;margin-bottom:6px}
+.nab-tmsg-who span{font-weight:500;color:var(--nab-text-3)}
+.nab-tmsg-text{font-size:14px;line-height:1.55;color:var(--nab-text-2);white-space:pre-wrap;word-wrap:break-word}
+.nab-treply textarea{min-height:90px}
+.nab-treply-row{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.nab-treply-msg{font-size:13px;font-weight:600}
+.nab-treply-msg.ok{color:var(--nab-good)}.nab-treply-msg.bad{color:var(--nab-bad)}
+.nab-ticket-toggle{font-size:12.5px;font-weight:600;color:var(--nab-brand);margin-top:6px}
 
 /* Success */
 .nab-ticket-success{background:#dcfce7;border:1.5px solid #16a34a;border-radius:12px;padding:24px;text-align:center;display:none}
@@ -199,7 +212,6 @@ fetch('<?php echo admin_url("admin-ajax.php"); ?>?action=nab_get_nonce&type=nab_
   .then(function(r){return r.json();})
   .then(function(d){if(d.success && d.data.nonce) NONCE = d.data.nonce;})
   .catch(function(){});
-var HAS_FD  = <?php echo $has_fd ? 'true' : 'false'; ?>;
 
 // Clear any stale validation errors on page load
 window.addEventListener('load', function(){
@@ -272,41 +284,72 @@ document.getElementById('nabSupportForm').addEventListener('submit', function(e)
   });
 });
 
-// Load tickets
+// Load tickets (our own ticket system, v1.27.0)
+var BADGE = { open:'nab-badge-open', waiting:'nab-badge-pending', closed:'nab-badge-closed' };
+var openId = 0;
 function loadTickets(){
   var list = document.getElementById('nabTicketsList');
-  list.innerHTML='<div class="nab-tickets-loading">Loading your tickets…</div>';
+  if(!list.children.length || !openId) list.innerHTML='<div class="nab-tickets-loading">Loading your tickets…</div>';
   fetch(AJAX,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
     body:'action=nab_freshdesk_tickets&nonce='+NONCE
   })
   .then(function(r){return r.json();})
   .then(function(data){
     if(data.success && data.data.tickets && data.data.tickets.length){
-      var html='';
-      data.data.tickets.forEach(function(t){
-        var statusMap={2:'open',3:'pending',4:'resolved',5:'closed'};
-        var labelMap={2:'Open',3:'Pending / Waiting',4:'Resolved',5:'Closed'};
-        var badgeMap={2:'nab-badge-open',3:'nab-badge-pending',4:'nab-badge-resolved',5:'nab-badge-closed'};
-        var st=t.status||2;
-        var date=new Date(t.created_at).toLocaleDateString('en-CA',{year:'numeric',month:'short',day:'numeric'});
-        var fd_url = 'https://nabsolutions.freshdesk.com/a/tickets/'+t.id;
-        html+='<div class="nab-ticket-item '+statusMap[st]+'">';
-        html+='<div class="nab-ticket-row">';
-        html+='<div><div class="nab-ticket-subject">'+escH(t.subject)+'</div>';
-        html+='<div class="nab-ticket-meta">Ticket #'+t.id+' &nbsp;·&nbsp; '+date+'</div></div>';
-        html+='<a href="'+fd_url+'" target="_blank" class="nab-ticket-badge '+badgeMap[st]+'" style="text-decoration:none;">'+labelMap[st]+'</a>';
-        html+='</div></div>';
-      });
-      list.innerHTML=html;
+      list.innerHTML='';
+      data.data.tickets.forEach(function(t){ list.appendChild(ticketItem(t)); });
     } else if(data.success){
       list.innerHTML='<div class="nab-tickets-empty"><div class="nab-tickets-empty-icon"></div><div style="font-weight:700;color:#64748b;margin-bottom:6px">No tickets yet</div><div style="font-size:13px">Submit a request using the New Ticket tab and we\'ll get back to you shortly.</div></div>';
     } else {
-      list.innerHTML='<div class="nab-tickets-empty"><div class="nab-tickets-empty-icon"></div><div style="font-weight:700;color:#64748b;margin-bottom:6px">Could not load tickets</div><div style="font-size:13px">'+( data.data.message||'Please try again shortly.')+'</div></div>';
+      list.innerHTML='<div class="nab-tickets-empty"><div style="font-weight:700;color:#64748b;margin-bottom:6px">Could not load tickets</div><div style="font-size:13px">'+escH((data.data&&data.data.message)||'Please try again shortly.')+'</div></div>';
     }
   })
   .catch(function(){
     list.innerHTML='<div class="nab-tickets-empty"><div style="font-size:13px;color:#94a3b8">Connection error. Please refresh the page.</div></div>';
   });
+}
+function mk(tag, cls, text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
+function ticketItem(t){
+  var item = mk('div','nab-ticket-item '+(t.status==='closed'?'closed':(t.status==='waiting'?'pending':'open'))+(openId===t.id?' is-open':''));
+  item.dataset.id = t.id;
+  var row = mk('div','nab-ticket-row'), left = mk('div');
+  left.appendChild(mk('div','nab-ticket-subject',t.subject));
+  left.appendChild(mk('div','nab-ticket-meta','Ticket #'+t.no+'  ·  '+t.created+(t.category?'  ·  '+t.category:'')));
+  var staffCount = t.messages.filter(function(m){ return m.role==='staff'; }).length;
+  left.appendChild(mk('div','nab-ticket-toggle', openId===t.id ? 'Hide conversation' : (staffCount ? 'Read our reply ('+t.messages.length+' messages)' : 'View your message')));
+  row.appendChild(left);
+  row.appendChild(mk('span','nab-ticket-badge '+(BADGE[t.status]||'nab-badge-open'),t.label));
+  item.appendChild(row);
+  var thread = mk('div','nab-ticket-thread');
+  t.messages.forEach(function(m){
+    var box = mk('div','nab-tmsg '+m.role), who = mk('div','nab-tmsg-who');
+    who.appendChild(document.createTextNode(m.who)); who.appendChild(mk('span','',m.when));
+    box.appendChild(who); box.appendChild(mk('div','nab-tmsg-text',m.text)); thread.appendChild(box);
+  });
+  var form = mk('form','nab-treply'), ta = mk('textarea','nab-sf-input nab-sf-textarea');
+  ta.placeholder = t.status==='closed' ? 'This ticket is closed. Write here to reopen it.' : 'Write a reply to our team'; ta.setAttribute('aria-label','Your reply');
+  var rowB = mk('div','nab-treply-row'), btn = mk('button','nab-submit-btn','Send reply'), msg = mk('span','nab-treply-msg');
+  btn.type='submit'; rowB.appendChild(btn); rowB.appendChild(msg); form.appendChild(ta); form.appendChild(rowB);
+  form.addEventListener('submit', function(e){
+    e.preventDefault(); var text = ta.value.trim();
+    if(!text){ msg.textContent='Please write a message.'; msg.className='nab-treply-msg bad'; return; }
+    btn.disabled=true; btn.textContent='Sending…'; msg.textContent='';
+    fetch(AJAX,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
+      body:'action=nab_ticket_member_reply&nonce='+NONCE+'&id='+t.id+'&message='+encodeURIComponent(text)})
+    .then(function(r){return r.json();})
+    .then(function(d){
+      if(d.success){ openId = t.id; var fresh = ticketItem(d.data.ticket); item.parentNode.replaceChild(fresh, item); var m2 = fresh.querySelector('.nab-treply-msg'); if(m2){ m2.textContent='Sent. Our team will reply soon.'; m2.className='nab-treply-msg ok'; } }
+      else { msg.textContent=(d.data&&d.data.message)||'Could not send. Please try again.'; msg.className='nab-treply-msg bad'; btn.disabled=false; btn.textContent='Send reply'; }
+    })
+    .catch(function(){ msg.textContent='Connection error. Please try again.'; msg.className='nab-treply-msg bad'; btn.disabled=false; btn.textContent='Send reply'; });
+  });
+  thread.appendChild(form); item.appendChild(thread);
+  row.addEventListener('click', function(){
+    openId = openId===t.id ? 0 : t.id;
+    document.querySelectorAll('#nabTicketsList .nab-ticket-item').forEach(function(x){ x.classList.toggle('is-open', +x.dataset.id===openId); var tg=x.querySelector('.nab-ticket-toggle'); if(tg && +x.dataset.id===openId) tg.textContent='Hide conversation'; });
+    if(openId!==t.id){ var tg=item.querySelector('.nab-ticket-toggle'); if(tg) tg.textContent= staffCount ? 'Read our reply ('+t.messages.length+' messages)' : 'View your message'; }
+  });
+  return item;
 }
 
 function escH(s){var d=document.createElement('div');d.textContent=s;return d.innerHTML;}

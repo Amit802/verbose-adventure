@@ -73,7 +73,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await s.screenshot({ path: __dirname + '/shots/reply.png', fullPage: true });
   ok(!s.errs.length, 'no JS errors on reply ' + s.errs.join(';'));
 
-  // Staff: member lookup
+  // Staff: member lookup (Sarah has one support ticket)
+  await fetch(B + '/make-ticket?u=10&s=Lending%20Finder%20question&c=General%20Inquiry&m=How%20do%20I%20use%20it');
   await s.goto(B + '/staff/lookup');
   await s.fill('#lookupQ', 'sam'); await s.click('#lookupForm button'); await s.waitForTimeout(700);
   ok(await s.locator('#lkResults li').count() === 2, 'two results for sam');
@@ -81,7 +82,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(await s.locator('#lkProfile').isVisible() && (await s.textContent('#pName')).includes('Sarah Thompson'), 'single result opens profile');
   ok((await s.textContent('#pDisputes')).includes('Equifax'), 'disputes listed');
   ok((await s.textContent('#pCollections')).includes('Metcredit'), 'collections listed');
-  ok((await s.textContent('#pTickets')).includes('Lending Finder'), 'freshdesk tickets listed');
+  ok((await s.textContent('#pTickets')).includes('Lending Finder question'), 'support tickets listed');
   ok(await s.locator('#pAccessLink').isHidden(), 'staff gets no Member Access link');
   await s.click('#pResend'); await s.waitForTimeout(600);
   ok(await s.locator('#pMsg').isVisible(), 'resend confirmation shown');

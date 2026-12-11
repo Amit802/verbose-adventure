@@ -15,7 +15,8 @@ $topics = array_slice( array_filter( nab_staff_topics(), function ( $t ) { retur
   <div class="quick">
     <a class="qcard" href="<?php echo esc_url( nab_staff_url( 'reply' ) ); ?>"><?php echo nab_staff_icon( 'message', 22 ); ?><b>Answer an email</b><span>Paste a member's email and get a reply based on our policies</span></a>
     <a class="qcard" href="<?php echo esc_url( nab_staff_url( 'lookup' ) ); ?>"><?php echo nab_staff_icon( 'search', 22 ); ?><b>Look up a member</b><span>Membership, access dates, disputes and requests in one place</span></a>
-    <a class="qcard" href="https://nabsolutions.freshdesk.com/a/tickets" target="_blank" rel="noopener"><?php echo nab_staff_icon( 'ticket', 22 ); ?><b>Open Freshdesk</b><span>See and answer member tickets</span></a>
+    <?php $open_t = function_exists( 'nab_staff_tickets_open_count' ) ? nab_staff_tickets_open_count() : 0; ?>
+    <a class="qcard" href="<?php echo esc_url( nab_staff_url( 'tickets' ) ); ?>"><?php echo nab_staff_icon( 'ticket', 22 ); ?><b>Answer tickets</b><span><?php echo $open_t ? esc_html( $open_t . ( $open_t === 1 ? ' open ticket is' : ' open tickets are' ) . ' waiting for a reply' ) : 'No open tickets right now'; ?></span></a>
   </div>
 
   <div class="grid2" style="margin-top:16px">

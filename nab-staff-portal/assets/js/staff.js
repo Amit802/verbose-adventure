@@ -135,7 +135,7 @@ if ($('lookupForm')) {
     if (!rows || !rows.length) { ul.appendChild(el('li', 'muted', emptyText)); return; }
     rows.forEach(function (r) {
       var li = el('li'), left = el('div');
-      if (r.url) { var a = el('a', 'plain', r.title); a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; left.appendChild(a); }
+      if (r.url) { var a = el('a', 'plain', r.title); a.href = r.url; if (r.url.indexOf('/staff/') === -1) { a.target = '_blank'; a.rel = 'noopener'; } left.appendChild(a); }
       else left.appendChild(document.createTextNode(r.title));
       left.appendChild(el('small', null, r.detail));
       li.appendChild(left); li.appendChild(badge(r.status, r.tone));
@@ -156,7 +156,7 @@ if ($('lookupForm')) {
       listInto($('pDisputes'), m.disputes, 'No dispute letters.');
       listInto($('pCollections'), m.collections, 'No Collection Assistance requests.');
       $('pTickets').textContent = ''; $('pTickets').appendChild(el('li', 'muted', 'Loading…'));
-      post('member_tickets', { id: m.id }).then(function (t) { listInto($('pTickets'), t.tickets, t.note || 'No Freshdesk tickets.'); })
+      post('member_tickets', { id: m.id }).then(function (t) { listInto($('pTickets'), t.tickets, t.note || 'No tickets for this member.'); })
         .catch(function (e) { listInto($('pTickets'), [], e.message); });
     }).catch(function (e) { $('lkErr').textContent = e.message; show($('lkErr'), true); });
   }
@@ -465,6 +465,107 @@ if ($('topics') && window.NABSTAFF_TOPICS) {
   });
   render();
   if (location.hash) { var target = document.querySelector(location.hash); if (target) target.scrollIntoView({ block: 'center' }); }
+}
+
+/* ── Tickets ─────────────────────────────────────────────── */
+if ($('tkList') && window.NABSTAFF_TICKETS) {
+  var TK = window.NABSTAFF_TICKETS, tickets = [], filter = 'open', current = 0;
+  var tkTone = { open: 'warn', waiting: 'blue', closed: 'good' };
+  function tkRender() {
+    var q = $('tkSearch').value.trim().toLowerCase(), mine = $('tkMine').checked, list = $('tkList');
+    list.textContent = '';
+    var rows = tickets.filter(function (t) {
+      if (filter && t.status !== filter) return false;
+      if (mine && t.assignee !== TK.me) return false;
+      if (q && (t.subject + ' ' + t.member + ' ' + t.email + ' #' + t.no + ' ' + t.no).toLowerCase().indexOf(q.replace(/^#/, '')) === -1) return false;
+      return true;
+    });
+    show($('tkEmpty'), !rows.length);
+    rows.forEach(function (t) {
+      var li = el('li', 'tk-item' + (t.id === current ? ' on' : '')), top = el('div', 'tk-item-top');
+      top.appendChild(el('b', '', t.member));
+      top.appendChild(badge(t.label, tkTone[t.status]));
+      li.appendChild(top);
+      li.appendChild(el('div', 'tk-item-subj', '#' + t.no + ' · ' + t.subject));
+      li.appendChild(el('div', 'tk-item-prev', t.preview));
+      var meta = el('div', 'tk-item-meta', t.category + ' · ' + t.updated + (t.waitingFor ? ' · waiting ' + t.waitingFor : ''));
+      li.appendChild(meta);
+      li.tabIndex = 0; li.setAttribute('role', 'button');
+      li.addEventListener('click', function () { tkOpen(t.id); });
+      li.addEventListener('keydown', function (e) { if (e.key === 'Enter') tkOpen(t.id); });
+      list.appendChild(li);
+    });
+  }
+  function tkCounts(c) {
+    $('tkCountOpen').textContent = c.open || ''; $('tkCountWaiting').textContent = c.waiting || ''; $('tkCountClosed').textContent = c.closed || '';
+  }
+  function tkLoad(then) {
+    post('ticket_list', {}).then(function (d) { tickets = d.tickets; tkCounts(d.counts); tkRender(); if (then) then(); })
+      .catch(function (e) { $('tkList').textContent = ''; $('tkEmpty').textContent = e.message; show($('tkEmpty'), true); });
+  }
+  function tkShow(t) {
+    current = t.id;
+    show($('tkPick'), false); show($('tkOpen'), true);
+    $('tkNo').textContent = 'Ticket #' + t.no + ' · opened ' + t.created + (t.source === 'collections' ? ' · from Collection Assistance' : '');
+    $('tkSubject').textContent = t.subject;
+    $('tkMember').textContent = t.member; $('tkMember').href = TK.lookup + '?q=' + encodeURIComponent(t.email);
+    $('tkEmail').textContent = t.email; $('tkCat').textContent = t.category;
+    $('tkStatus').value = t.status; $('tkAssignee').value = String(t.assignee || 0);
+    $('tkAssist').href = TK.reply + '?member=' + encodeURIComponent(t.email);
+    var th = $('tkThread'); th.textContent = '';
+    t.messages.forEach(function (m) {
+      var box = el('div', 'tk-msg ' + m.role + (m.note ? ' note' : '')), who = el('div', 'tk-msg-who');
+      who.appendChild(el('b', '', m.note ? m.who + ' · internal note' : m.who)); who.appendChild(el('span', '', m.when));
+      box.appendChild(who); box.appendChild(el('div', 'tk-msg-text', m.text)); th.appendChild(box);
+    });
+    th.scrollTop = th.scrollHeight;
+    $('tkMsg').textContent = '';
+    tkRender();
+    if (history.replaceState) history.replaceState(null, '', location.pathname + '?t=' + t.id);
+  }
+  function tkOpen(id) {
+    post('ticket_get', { id: id }).then(function (d) { tkShow(d.ticket); if (window.innerWidth < 900) $('tkDetail').scrollIntoView({ block: 'start' }); })
+      .catch(function (e) { alert(e.message); });
+  }
+  function tkMerge(t) {
+    tickets = tickets.map(function (x) { if (x.id !== t.id) return x; var last = t.messages[t.messages.length - 1]; var y = {}; for (var k in x) y[k] = x[k]; y.status = t.status; y.label = t.label; y.assignee = t.assignee; y.updated = t.updated; y.waitingFor = t.waitingFor; y.preview = last ? (last.note ? 'Note: ' : (last.role === 'staff' ? 'You: ' : '')) + last.text.replace(/\s+/g, ' ').slice(0, 120) : x.preview; return y; });
+    var c = { open: 0, waiting: 0, closed: 0 }; tickets.forEach(function (x) { if (c[x.status] !== undefined) c[x.status]++; }); tkCounts(c);
+  }
+  document.querySelectorAll('#tkFilter .chip').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('#tkFilter .chip').forEach(function (x) { x.classList.toggle('on', x === b); });
+      filter = b.dataset.status; tkRender();
+    });
+  });
+  $('tkSearch').addEventListener('input', tkRender);
+  $('tkMine').addEventListener('change', tkRender);
+  ['tkStatus', 'tkAssignee'].forEach(function (id) {
+    $(id).addEventListener('change', function () {
+      var data = { id: current }; data[id === 'tkStatus' ? 'status' : 'assignee'] = this.value;
+      post('ticket_update', data).then(function (d) { tkShow(d.ticket); tkMerge(d.ticket); tkRender(); $('tkMsg').textContent = 'Saved.'; $('tkMsg').className = 'form-msg ok'; })
+        .catch(function (e) { $('tkMsg').textContent = e.message; $('tkMsg').className = 'form-msg bad'; });
+    });
+  });
+  var tkMode = 'reply';
+  $('tkReply').querySelectorAll('button[type=submit]').forEach(function (b) { b.addEventListener('click', function () { tkMode = b.dataset.mode; }); });
+  $('tkReply').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var text = $('tkText').value.trim(), msg = $('tkMsg'), btns = this.querySelectorAll('button');
+    if (!text) { msg.textContent = 'Please write a message first.'; msg.className = 'form-msg bad'; return; }
+    btns.forEach(function (b) { b.disabled = true; }); msg.textContent = tkMode === 'note' ? 'Saving note…' : 'Sending…'; msg.className = 'form-msg';
+    post('ticket_reply', { id: current, text: text, note: tkMode === 'note' ? 1 : '', close: tkMode === 'close' ? 1 : '' }).then(function (d) {
+      $('tkText').value = ''; tkShow(d.ticket); tkMerge(d.ticket); tkRender();
+      msg.textContent = tkMode === 'note' ? 'Note added. Only the team can see it.' : (tkMode === 'close' ? 'Sent to the member and closed.' : 'Sent to the member.'); msg.className = 'form-msg ok';
+    }).catch(function (er) { msg.textContent = er.message; msg.className = 'form-msg bad'; })
+      .then(function () { btns.forEach(function (b) { b.disabled = false; }); });
+  });
+  tkLoad(function () {
+    if (TK.open) {
+      var t = tickets.filter(function (x) { return x.id === TK.open; })[0];
+      if (t && t.status !== filter) { filter = ''; document.querySelectorAll('#tkFilter .chip').forEach(function (x) { x.classList.toggle('on', x.dataset.status === ''); }); tkRender(); }
+      tkOpen(TK.open);
+    }
+  });
 }
 
 /* ── People (managers) ───────────────────────────────────── */

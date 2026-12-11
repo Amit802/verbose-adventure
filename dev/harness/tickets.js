@@ -1,0 +1,37 @@
+// Support Center: send a ticket, see it in My tickets, read the team's reply and answer it.
+const { chromium } = require('playwright');
+const { execFileSync } = require('child_process');
+const U = 'http://127.0.0.1:8092/page/nab-support';
+(async () => {
+  const b = await chromium.launch();
+  const p = await b.newPage({ viewport: { width: 1280, height: 900 } });
+  const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });
+  await p.goto(U, { waitUntil: 'networkidle' });
+  await p.selectOption('#nabSfCategory', 'Billing Issue');
+  await p.fill('#nabSfSubject', 'Charged twice this week');
+  await p.fill('#nabSfMessage', 'Hi, I was charged twice this week. Can you check please?');
+  await p.click('#nabSfSubmit');
+  await p.waitForSelector('#nabSfSuccess', { state: 'visible', timeout: 5000 }).catch(() => {});
+  const no = (await p.textContent('#nabSfTicketId')).trim();
+  console.log('submitted:', no);
+  await p.click('.nab-support-tab[data-tab=my-tickets]');
+  await p.waitForSelector('.nab-ticket-item', { timeout: 5000 });
+  console.log('my tickets:', await p.$$eval('.nab-ticket-item', a => a.map(x => x.querySelector('.nab-ticket-subject').textContent + ' | ' + x.querySelector('.nab-ticket-badge').textContent)));
+  const id = await p.getAttribute('.nab-ticket-item', 'data-id');
+  console.log('staff reply:', execFileSync('php', [__dirname + '/ticket-staff-reply.php', id, 'Hi Jane, we checked and refunded the extra charge.']).toString());
+  await p.click('.nab-support-tab[data-tab=new-ticket]'); await p.click('.nab-support-tab[data-tab=my-tickets]');
+  await p.waitForFunction(() => /Waiting/.test((document.querySelector('.nab-ticket-badge') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});
+  console.log('after reply:', await p.textContent('.nab-ticket-badge'), '|', await p.textContent('.nab-ticket-toggle'));
+  await p.click('.nab-ticket-row');
+  console.log('thread:', await p.$$eval('.nab-ticket-item.is-open .nab-tmsg', a => a.map(x => x.querySelector('.nab-tmsg-who').childNodes[0].textContent + ': ' + x.querySelector('.nab-tmsg-text').textContent)));
+  await p.fill('.nab-ticket-item.is-open textarea', 'Thank you, I can see the refund now.');
+  await p.click('.nab-ticket-item.is-open .nab-treply button');
+  await p.waitForSelector('.nab-treply-msg.ok', { timeout: 5000 }).catch(() => {});
+  console.log('member replied:', await p.textContent('.nab-treply-msg'), '| status', await p.textContent('.nab-ticket-badge'), '| messages', await p.$$eval('.nab-ticket-item.is-open .nab-tmsg', a => a.length));
+  await p.screenshot({ path: __dirname + '/shots/tickets-member.png', fullPage: true });
+  const m = await b.newPage({ viewport: { width: 390, height: 844 } });
+  await m.goto(U, { waitUntil: 'networkidle' }); await m.click('.nab-support-tab[data-tab=my-tickets]'); await m.waitForTimeout(600);
+  console.log('mobile scrollWidth', await m.evaluate(() => document.documentElement.scrollWidth));
+  console.log('ERRORS', errs);
+  await b.close();
+})();

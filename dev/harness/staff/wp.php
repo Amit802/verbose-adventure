@@ -2,7 +2,7 @@
 /**
  * Stand-in WordPress for testing the NAB Staff Portal plugin with several users.
  * State (users, meta, posts, transients) lives in state.json between requests.
- * Mocks: OpenAI (echoes back what it received) and Freshdesk (two tickets).
+ * Mocks: OpenAI (echoes back what it received). Support tickets come from the member portal's inc/tickets.php (loaded by router.php).
  * Who is logged in: cookie "as" = user ID (set with /login?as=ID).
  */
 define( 'ABSPATH', __DIR__ . '/' );
@@ -140,7 +140,6 @@ function nab_dispute_statuses() { return [ 'ready' => [ 'label' => 'Ready to sen
 function nab_dispute_bureaus() { return [ 'equifax' => [ 'name' => 'Equifax Canada' ], 'transunion' => [ 'name' => 'TransUnion Canada' ] ]; }
 function nab_collection_get( $id ) { return get_user_meta( $id, 'coll' ) ?: []; }
 function nab_collection_public( $l ) { return $l; }
-function nab_freshdesk_config() { return [ 'key', 'nabsolutions.freshdesk.com' ]; }
 function nab_portal_ai_config() { return [ 'key' => get_option( 'ai_key', 'sk-test' ), 'model' => 'gpt-4o-mini' ]; }
 function nab_dispatch_welcome_email( $id ) { $GLOBALS['S']['mails'][] = $id; save_state(); }
 function nab_portal_tools() { return []; }

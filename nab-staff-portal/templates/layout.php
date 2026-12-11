@@ -58,7 +58,7 @@ foreach ( $screens as $slug => $s ) {
   </aside>
 
   <main class="main">
-    <header class="top"><h1><?php echo esc_html( $screen['label'] ); ?></h1><a class="pill" href="https://nabsolutions.freshdesk.com/a/tickets" target="_blank" rel="noopener">Open Freshdesk</a></header>
+    <header class="top"><h1><?php echo esc_html( $screen['label'] ); ?></h1><a class="pill" href="<?php echo esc_url( nab_staff_url( 'tickets' ) ); ?>">Tickets</a></header>
     <div class="content">
       <?php include NAB_STAFF_DIR . 'templates/screens/' . basename( $screen['file'] ) . '.php'; ?>
     </div>
