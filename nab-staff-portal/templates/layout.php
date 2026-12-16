@@ -64,7 +64,7 @@ foreach ( $screens as $slug => $s ) {
     </div>
   </main>
 </div>
-<script>window.NABSTAFF=<?php echo wp_json_encode( [ 'ajax' => admin_url( 'admin-ajax.php' ), 'nonce' => wp_create_nonce( 'nab_staff' ), 'manage' => nab_staff_can( 'manage' ), 'staffUrl' => nab_staff_url(), 'me' => get_current_user_id() ] ); ?>;</script>
+<script>window.NABSTAFF=<?php echo wp_json_encode( [ 'ajax' => admin_url( 'admin-ajax.php' ), 'nonce' => wp_create_nonce( 'nab_staff' ), 'manage' => nab_staff_can( 'manage' ), 'staffUrl' => nab_staff_url(), 'me' => get_current_user_id(), 'fileMax' => nab_staff_ticket_file_max(), 'postMax' => (int) wp_max_upload_size() ] ); ?>;</script>
 <script src="<?php echo esc_url( NAB_STAFF_URL . 'assets/js/staff.js?v=' . NAB_STAFF_VERSION ); ?>"></script>
 </body>
 </html>

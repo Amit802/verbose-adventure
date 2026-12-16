@@ -1,6 +1,7 @@
 <?php
 /**
- * Tickets (v2.0.0). Replaces Freshdesk.
+ * Tickets (v2.0.0). Replaces Freshdesk. v2.1.0: files, and the member is told
+ * when a ticket is resolved or closed.
  *
  * Members raise tickets from the member portal (Support Center and Collection
  * Assistance); staff can also log one for a phone call or an email. Staff
@@ -16,7 +17,8 @@
  *   _assignee  staff user ID, 0 = unassigned
  *   _updated   time of the last change (for sorting)
  *   _last_from member | staff (who wrote last, for "no reply yet")
- *   _thread    list of entries: t = member | staff | note | event, uid, text, time
+ *   _thread    list of entries: t = member | staff | note | event, uid, text, time, files (ids)
+ *   _files     attached files (see inc/ticket-files.php)
  *
  * Members never see internal notes or events. Replies to the emails are not
  * read (they come from noreply@), so every email points to the portal.
@@ -100,10 +102,11 @@ function nab_staff_ticket_view( $p ) {
 function nab_staff_ticket_full( $p ) {
     $v      = nab_staff_ticket_view( $p );
     $member = $v['name'];
-    $v['thread'] = array_map( function ( $e ) use ( $member ) {
+    $id     = $p->ID;
+    $v['thread'] = array_map( function ( $e ) use ( $member, $id ) {
         $who = $e['t'] === 'member' ? [ 'name' => $member, 'init' => nab_staff_initials( $member ) ] : nab_staff_person( (int) ( $e['uid'] ?? 0 ) );
-        return [ 't' => $e['t'], 'name' => $who['name'], 'init' => $who['init'], 'text' => (string) $e['text'], 'when' => wp_date( 'M j, g:i A', (int) $e['time'] ) ];
-    }, nab_staff_ticket_thread( $p->ID ) );
+        return [ 't' => $e['t'], 'name' => $who['name'], 'init' => $who['init'], 'text' => (string) $e['text'], 'when' => wp_date( 'M j, g:i A', (int) $e['time'] ), 'files' => nab_staff_ticket_entry_files( $id, $e, 'staff' ) ];
+    }, nab_staff_ticket_thread( $id ) );
     return $v;
 }
 
@@ -184,10 +187,18 @@ function nab_staff_member_ticket_list( $uid, $email ) {
 /**
  * Open a ticket. Used by the member portal (source portal or collection) and
  * by staff (source staff). $a: email, name, subject, message, category,
- * priority, member (user ID), source, assignee, by (staff user ID).
+ * priority, member (user ID), source, assignee, by (staff user ID),
+ * files (already taken by nab_staff_ticket_take_files(); removed again on error).
  * Returns [ 'id', 'num' ] or [ 'error' ].
  */
 function nab_staff_ticket_create( $a ) {
+    $files = (array) ( $a['files'] ?? [] );
+    $r     = nab_staff_ticket_create_inner( $a, $files );
+    if ( isset( $r['error'] ) ) nab_staff_ticket_drop_files( $files );
+    return $r;
+}
+
+function nab_staff_ticket_create_inner( $a, $files ) {
     $email   = strtolower( sanitize_email( $a['email'] ?? '' ) );
     $subject = mb_substr( sanitize_text_field( $a['subject'] ?? '' ), 0, 180 );
     $message = mb_substr( sanitize_textarea_field( $a['message'] ?? '' ), 0, 20000 );
@@ -211,7 +222,7 @@ function nab_staff_ticket_create( $a ) {
     if ( is_wp_error( $id ) || ! $id ) return [ 'error' => 'The ticket could not be saved. Please try again.' ];
 
     $now    = time();
-    $thread = [ [ 't' => 'member', 'uid' => $member, 'text' => $message, 'time' => $now ] ];
+    $thread = [ [ 't' => 'member', 'uid' => $member, 'text' => $message, 'time' => $now, 'files' => nab_staff_ticket_keep_files( $id, $files ) ] ];
     if ( $source === 'staff' && $by ) $thread[] = [ 't' => 'event', 'uid' => $by, 'text' => 'logged this ticket for the member', 'time' => $now ];
     foreach ( [
         '_num' => $num, '_member' => $member, '_email' => $email, '_name' => mb_substr( sanitize_text_field( $a['name'] ?? '' ), 0, 120 ),
@@ -244,17 +255,26 @@ function nab_staff_ticket_ajax_reply() {
     if ( ! $p ) return [ 'error' => 'Ticket not found.' ];
     $text  = mb_substr( sanitize_textarea_field( wp_unslash( $_POST['text'] ?? '' ) ), 0, 20000 );
     $after = sanitize_key( $_POST['after'] ?? 'pending' );
-    if ( trim( $text ) === '' ) return [ 'error' => 'Write the reply first.' ];
+    if ( trim( $text ) === '' && empty( $_FILES['files'] ) ) return [ 'error' => 'Write the reply first.' ];
     if ( ! in_array( $after, [ 'open', 'pending', 'resolved' ], true ) ) $after = 'pending';
+    $up = nab_staff_ticket_take_files();
+    if ( isset( $up['error'] ) ) return $up;
+    if ( trim( $text ) === '' && ! $up['files'] ) return [ 'error' => 'Write the reply first.' ];
     $me   = get_current_user_id();
+    $was  = get_post_meta( $p->ID, '_status', true );
     $meta = [ '_status' => $after, '_last_from' => 'staff' ];
     if ( ! (int) get_post_meta( $p->ID, '_assignee', true ) ) $meta['_assignee'] = $me;
-    nab_staff_ticket_add( $p->ID, [ 't' => 'staff', 'uid' => $me, 'text' => $text ], $meta );
-    $sent = nab_staff_ticket_email_member_reply( $p->ID, $text );
+    nab_staff_ticket_add( $p->ID, [ 't' => 'staff', 'uid' => $me, 'text' => $text, 'files' => nab_staff_ticket_keep_files( $p->ID, $up['files'] ) ], $meta );
+    $resolved = $after === 'resolved' && $was !== 'resolved';
+    $sent = nab_staff_ticket_email_member_reply( $p->ID, $text, $up['files'], $resolved );
     $mid  = (int) get_post_meta( $p->ID, '_member', true );
     if ( $mid && function_exists( 'nab_add_auto_notification' ) ) {
         $n = (int) get_post_meta( $p->ID, '_num', true );
-        nab_add_auto_notification( $mid, 'support', 'New reply on ticket #' . $n, 'We replied to your ticket #' . $n . '. Open Support Center to read it.', MINUTE_IN_SECONDS );
+        if ( $resolved ) {
+            nab_add_auto_notification( $mid, 'support', 'Ticket #' . $n . ' resolved', 'We replied to your ticket #' . $n . ' and marked it resolved. Still need help? Reply in Support Center.', MINUTE_IN_SECONDS );
+        } else {
+            nab_add_auto_notification( $mid, 'support', 'New reply on ticket #' . $n, 'We replied to your ticket #' . $n . '. Open Support Center to read it.', MINUTE_IN_SECONDS );
+        }
     }
     return [ 'ticket' => nab_staff_ticket_full( get_post( $p->ID ) ), 'message' => $sent ? 'Reply sent.' : 'Reply saved, but the email to the member didn\'t send. They can still see it in their portal.' ];
 }
@@ -263,8 +283,11 @@ function nab_staff_ticket_ajax_note() {
     $p = nab_staff_ticket_req();
     if ( ! $p ) return [ 'error' => 'Ticket not found.' ];
     $text = mb_substr( sanitize_textarea_field( wp_unslash( $_POST['text'] ?? '' ) ), 0, 5000 );
-    if ( trim( $text ) === '' ) return [ 'error' => 'Write the note first.' ];
-    nab_staff_ticket_add( $p->ID, [ 't' => 'note', 'uid' => get_current_user_id(), 'text' => $text ] );
+    if ( trim( $text ) === '' && empty( $_FILES['files'] ) ) return [ 'error' => 'Write the note first.' ];
+    $up = nab_staff_ticket_take_files();
+    if ( isset( $up['error'] ) ) return $up;
+    if ( trim( $text ) === '' && ! $up['files'] ) return [ 'error' => 'Write the note first.' ];
+    nab_staff_ticket_add( $p->ID, [ 't' => 'note', 'uid' => get_current_user_id(), 'text' => $text, 'files' => nab_staff_ticket_keep_files( $p->ID, $up['files'] ) ] );
     return [ 'ticket' => nab_staff_ticket_full( get_post( $p->ID ) ), 'message' => 'Note added. Only the team can see it.' ];
 }
 
@@ -280,7 +303,13 @@ function nab_staff_ticket_ajax_update() {
         case 'status':
             $st = nab_staff_ticket_statuses();
             if ( ! isset( $st[ $value ] ) ) return [ 'error' => 'Unknown status.' ];
+            $was = get_post_meta( $id, '_status', true );
             nab_staff_ticket_add( $id, [ 't' => 'event', 'uid' => $me, 'text' => 'set the status to ' . $st[ $value ][0] ], [ '_status' => $value ] );
+            // Resolved or Closed: tell the member (email and portal notification).
+            if ( $value !== $was && in_array( $value, [ 'resolved', 'closed' ], true ) ) {
+                $sent = nab_staff_ticket_notify_member_done( $id, $value );
+                return [ 'ticket' => nab_staff_ticket_full( get_post( $id ) ), 'message' => $sent ? 'Done. The member was emailed that the ticket is ' . strtolower( $st[ $value ][0] ) . '.' : 'Saved, but the email to the member didn\'t send.' ];
+            }
             break;
         case 'priority':
             $pr = nab_staff_ticket_priorities();
@@ -307,7 +336,10 @@ function nab_staff_ticket_ajax_update() {
 /** Staff log a ticket for a phone call or an email. */
 function nab_staff_ticket_ajax_create() {
     $in = wp_unslash( $_POST );
+    $up = nab_staff_ticket_take_files();
+    if ( isset( $up['error'] ) ) return $up;
     $r  = nab_staff_ticket_create( [
+        'files'    => $up['files'],
         'email'    => $in['email'] ?? '',
         'name'     => $in['name'] ?? '',
         'subject'  => $in['subject'] ?? '',
@@ -328,6 +360,7 @@ function nab_staff_ticket_ajax_create() {
 function nab_staff_ticket_ajax_delete() {
     $p = nab_staff_ticket_req();
     if ( ! $p ) return [ 'error' => 'Ticket not found.' ];
+    nab_staff_ticket_drop_files( get_post_meta( $p->ID, '_files', true ) );
     wp_delete_post( $p->ID, true );
     return [ 'deleted' => true ];
 }
@@ -341,7 +374,8 @@ function nab_staff_ticket_ajax_suggest() {
     foreach ( $v['thread'] as $e ) {
         if ( $e['t'] === 'event' ) continue;
         $label   = $e['t'] === 'member' ? 'Member' : ( $e['t'] === 'note' ? 'Internal note from our team (background only, do not quote it)' : 'Our reply' );
-        $lines[] = $label . ' (' . $e['when'] . "):\n" . $e['text'];
+        $att     = $e['files'] ? "\n[Attached: " . nab_staff_ticket_file_names( $e['files'] ) . ']' : '';
+        $lines[] = $label . ' (' . $e['when'] . "):\n" . $e['text'] . $att;
     }
     $_POST['message'] = mb_substr( implode( "\n\n", $lines ), -8000 );
     $_POST['member']  = $v['email'];
@@ -393,21 +427,26 @@ function nab_staff_ticket_member_get( $uid, $num ) {
     foreach ( nab_staff_ticket_thread( $p->ID ) as $e ) {
         if ( ! in_array( $e['t'], [ 'member', 'staff' ], true ) ) continue;
         $first         = $e['t'] === 'staff' ? ( get_userdata( (int) $e['uid'] )->first_name ?? '' ) : '';
-        $v['thread'][] = [ 'from' => $e['t'] === 'member' ? 'You' : trim( $first . ( $first ? ', ' : '' ) . 'NAB Solutions' ), 'mine' => $e['t'] === 'member', 'text' => (string) $e['text'], 'when' => wp_date( 'M j, Y g:i A', (int) $e['time'] ) ];
+        $v['thread'][] = [ 'from' => $e['t'] === 'member' ? 'You' : trim( $first . ( $first ? ', ' : '' ) . 'NAB Solutions' ), 'mine' => $e['t'] === 'member', 'text' => (string) $e['text'], 'when' => wp_date( 'M j, Y g:i A', (int) $e['time'] ), 'files' => nab_staff_ticket_entry_files( $p->ID, $e, 'member', $v['num'] ) ];
     }
     return $v;
 }
 
-function nab_staff_ticket_member_reply( $uid, $num, $text ) {
+/** $with_files: take the files sent with the request ($_FILES['files']). */
+function nab_staff_ticket_member_reply( $uid, $num, $text, $with_files = false ) {
     $p = nab_staff_ticket_by_num( $num );
     if ( ! nab_staff_ticket_owned( $p, $uid ) ) return [ 'error' => 'Ticket not found.' ];
     if ( get_post_meta( $p->ID, '_status', true ) === 'closed' ) return [ 'error' => 'This ticket is closed. Please open a new ticket and we\'ll help you there.' ];
     $text = mb_substr( sanitize_textarea_field( $text ), 0, 20000 );
-    if ( trim( $text ) === '' ) return [ 'error' => 'Please write your message.' ];
+    $sent_files = $with_files && ! empty( $_FILES['files'] );
+    if ( trim( $text ) === '' && ! $sent_files ) return [ 'error' => 'Please write your message.' ];
     $key = 'nab_ticket_reply_' . $uid;
     if ( (int) get_transient( $key ) >= 20 ) return [ 'error' => 'You\'ve sent a lot of messages in the last hour. Our team will be in touch soon.' ];
+    $up = $sent_files ? nab_staff_ticket_take_files() : [ 'files' => [] ];
+    if ( isset( $up['error'] ) ) return $up;
+    if ( trim( $text ) === '' && ! $up['files'] ) return [ 'error' => 'Please write your message.' ];
     set_transient( $key, (int) get_transient( $key ) + 1, HOUR_IN_SECONDS );
-    nab_staff_ticket_add( $p->ID, [ 't' => 'member', 'uid' => $uid, 'text' => $text ], [ '_status' => 'open', '_last_from' => 'member' ] );
+    nab_staff_ticket_add( $p->ID, [ 't' => 'member', 'uid' => $uid, 'text' => $text, 'files' => nab_staff_ticket_keep_files( $p->ID, $up['files'] ) ], [ '_status' => 'open', '_last_from' => 'member' ] );
     $assignee = (int) get_post_meta( $p->ID, '_assignee', true );
     if ( $assignee ) nab_staff_ticket_email_staff( $assignee, $p->ID, 'reply' );
     return [ 'ticket' => nab_staff_ticket_member_get( $uid, $num ) ];
@@ -454,12 +493,36 @@ function nab_staff_ticket_email_member_received( $id ) {
 }
 
 /** Our reply to the member, with the text, and a link to answer in the portal. */
-function nab_staff_ticket_email_member_reply( $id, $text ) {
+function nab_staff_ticket_email_member_reply( $id, $text, $files = [], $resolved = false ) {
     $num = (int) get_post_meta( $id, '_num', true );
-    return nab_staff_email( get_post_meta( $id, '_email', true ), 'Re: ' . nab_staff_title( $id ) . ' [#' . $num . ']', 'NAB Solutions Support', [
+    return nab_staff_email( get_post_meta( $id, '_email', true ), 'Re: ' . nab_staff_title( $id ) . ' [#' . $num . ']', 'NAB Solutions Support', array_filter( [
         nl2br( esc_html( $text ) ),
+        $files ? 'We attached ' . ( count( $files ) === 1 ? 'a file' : count( $files ) . ' files' ) . ' (' . esc_html( nab_staff_ticket_file_names( $files ) ) . '). You can open ' . ( count( $files ) === 1 ? 'it' : 'them' ) . ' in the Support Center.' : '',
+        $resolved ? '<b>We\'ve marked this ticket as resolved.</b> If you still need help, just reply in the Support Center and we\'ll pick it up again.' : '',
         '<span style="color:#64748b;font-size:13px;">To answer, please use the button below. Replies to this email don\'t reach our team.</span>',
-    ], [ 'Reply in Support Center', add_query_arg( 'ticket', $num, nab_staff_support_url() ) ] );
+    ] ), [ 'Reply in Support Center', add_query_arg( 'ticket', $num, nab_staff_support_url() ) ] );
+}
+
+/**
+ * Staff set the ticket to Resolved or Closed: email the member and add a
+ * portal notification. (A reply sent as Resolved says so in the reply email.)
+ */
+function nab_staff_ticket_notify_member_done( $id, $status ) {
+    $num   = (int) get_post_meta( $id, '_num', true );
+    $hi    = 'Hi ' . esc_html( nab_staff_ticket_first_name( $id ) ) . ',';
+    $title = '<b>#' . $num . ': ' . esc_html( nab_staff_title( $id ) ) . '</b>';
+    if ( $status === 'closed' ) {
+        $subject = 'Your ticket #' . $num . ' is closed';
+        $lines   = [ $hi, 'Your ticket ' . $title . ' is now closed.', 'If you need more help, please send us a new request from the Support Center.' ];
+        $bell    = [ 'Ticket #' . $num . ' closed', 'Your ticket #' . $num . ' is now closed. Need more help? Send a new request in Support Center.' ];
+    } else {
+        $subject = 'Your ticket #' . $num . ' is resolved';
+        $lines   = [ $hi, 'We\'ve marked your ticket ' . $title . ' as resolved.', 'If you still need help, just reply in the Support Center and we\'ll pick it up again.' ];
+        $bell    = [ 'Ticket #' . $num . ' resolved', 'We marked your ticket #' . $num . ' as resolved. Still need help? Reply in Support Center.' ];
+    }
+    $mid = (int) get_post_meta( $id, '_member', true );
+    if ( $mid && function_exists( 'nab_add_auto_notification' ) ) nab_add_auto_notification( $mid, 'support', $bell[0], $bell[1], MINUTE_IN_SECONDS );
+    return nab_staff_email( get_post_meta( $id, '_email', true ), $subject, 'NAB Solutions Support', $lines, [ 'Open Support Center', add_query_arg( 'ticket', $num, nab_staff_support_url() ) ] );
 }
 
 /** To a team member: a ticket was assigned to them, or the member replied. */
@@ -484,11 +547,13 @@ function nab_staff_ticket_email_new( $id ) {
     $num  = (int) get_post_meta( $id, '_num', true );
     $name = get_post_meta( $id, '_name', true ) ?: get_post_meta( $id, '_email', true );
     $cat  = get_post_meta( $id, '_category', true );
+    $files = get_post_meta( $id, '_files', true ) ?: [];
     foreach ( array_unique( array_filter( $to ) ) as $email ) {
-        nab_staff_email( $email, 'New ticket #' . $num . ': ' . nab_staff_title( $id ), 'NAB Staff Portal', [
+        nab_staff_email( $email, 'New ticket #' . $num . ': ' . nab_staff_title( $id ), 'NAB Staff Portal', array_filter( [
             'New ticket from ' . esc_html( $name ) . ' (' . esc_html( $cat ) . '):',
             '<b>' . esc_html( nab_staff_title( $id ) ) . '</b><br>' . nl2br( esc_html( mb_substr( nab_staff_content( $id ), 0, 600 ) ) ),
+            $files ? 'Files attached: ' . esc_html( nab_staff_ticket_file_names( $files ) ) : '',
             'Nobody has taken it yet.',
-        ], [ 'Open the ticket', add_query_arg( 't', $num, nab_staff_url( 'ticket' ) ) ] );
+        ] ), [ 'Open the ticket', add_query_arg( 't', $num, nab_staff_url( 'ticket' ) ) ] );
     }
 }

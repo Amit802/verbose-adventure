@@ -89,6 +89,20 @@ nab_head_open('Support Center | NAB Member Portal');
 .nab-tv-meta b{color:var(--nab-text);font-size:13px;margin-right:6px}
 .nab-tv-text{font-size:14px;line-height:1.6;white-space:pre-wrap;word-wrap:break-word;color:var(--nab-text)}
 .nab-tv-note{font-size:13px;color:var(--nab-text-2);background:var(--nab-line-soft);border-radius:8px;padding:10px 14px;margin-top:8px}
+.nab-attach{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:-4px 0 18px}
+.nab-attach-btn{display:inline-flex;align-items:center;gap:6px;border:1.5px dashed var(--nab-line);border-radius:8px;padding:9px 14px;font-size:13px;font-weight:600;color:var(--nab-brand);cursor:pointer;background:#fff}
+.nab-attach-btn:hover{border-color:var(--nab-brand)}
+.nab-attach-hint{font-size:12px;color:var(--nab-text-3)}
+.nab-attach-list{display:flex;flex-wrap:wrap;gap:6px;width:100%}
+.nab-attach-chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;background:#EAF2FA;border-radius:20px;padding:4px 4px 4px 10px;color:var(--nab-text)}
+.nab-attach-chip button{border:none;background:none;cursor:pointer;color:var(--nab-text-2);font-size:15px;line-height:1;padding:0 6px}
+.nab-tv-files{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.nab-tv-file{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--nab-line);background:#fff;border-radius:8px;padding:7px 12px;font-size:13px;font-weight:600;color:var(--nab-brand);text-decoration:none;max-width:100%}
+.nab-tv-file span{color:var(--nab-text-3);font-weight:500;font-size:12px;white-space:nowrap}
+.nab-tv-file{box-sizing:border-box}
+.nab-tv-file b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.nab-tv-thumb{display:block;border-radius:8px;overflow:hidden;border:1px solid var(--nab-line);line-height:0}
+.nab-tv-thumb img{max-width:160px;max-height:120px;object-fit:cover}
 .nab-ticket-new{display:inline-block;margin-left:8px;background:#EAF2FA;color:var(--nab-brand);font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px}
 
 /* Alert */
@@ -171,6 +185,7 @@ nab_head_open('Support Center | NAB Member Portal');
                 <label>Message</label>
                 <textarea class="nab-sf-input nab-sf-textarea" id="nabSfMessage" placeholder="Please describe your issue in detail..." required></textarea>
               </div>
+              <div class="nab-attach"><label class="nab-attach-btn"><?php echo nab_portal_icon( 'paperclip', 15 ); ?> Attach files<input type="file" id="nabSfFiles" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx,.xls,.xlsx,.csv,.txt" hidden></label><span class="nab-attach-hint">Optional. PDF, photos or Word/Excel files, up to 5, 10 MB each. Please black out full card or account numbers.</span><div class="nab-attach-list" id="nabSfFilesList"></div></div>
               <button type="submit" class="nab-submit-btn" id="nabSfSubmit">Submit Ticket</button>
             </form>
           </div>
@@ -189,6 +204,7 @@ nab_head_open('Support Center | NAB Member Portal');
               <div id="nabTvThread"></div>
               <form id="nabTvReply">
                 <div class="nab-sf-row" style="margin-top:8px"><label for="nabTvText">Your reply</label><textarea class="nab-sf-input nab-sf-textarea" id="nabTvText" placeholder="Write your message to our team"></textarea></div>
+                <div class="nab-attach"><label class="nab-attach-btn"><?php echo nab_portal_icon( 'paperclip', 15 ); ?> Attach files<input type="file" id="nabTvFiles" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx,.xls,.xlsx,.csv,.txt" hidden></label><span class="nab-attach-hint">Optional. PDF, photos or Word/Excel files, up to 5, 10 MB each. Please black out full card or account numbers.</span><div class="nab-attach-list" id="nabTvFilesList"></div></div>
                 <div class="nab-alert-error" id="nabTvError"></div>
                 <button type="submit" class="nab-submit-btn" id="nabTvSend">Send reply</button>
               </form>
@@ -207,17 +223,65 @@ nab_head_open('Support Center | NAB Member Portal');
 var AJAX  = <?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>;
 var NONCE = <?php echo wp_json_encode( wp_create_nonce( 'nab_support_action' ) ); ?>;
 var OPEN  = <?php echo (int) $open_num; ?>;
+// Upload limits: each file, and all files of one message together (the server's own PHP limit).
+var MAXF  = <?php echo (int) ( function_exists( 'nab_staff_ticket_file_max' ) ? nab_staff_ticket_file_max() : 10485760 ); ?>;
+var MAXT  = <?php echo (int) ( wp_max_upload_size() ?: 10485760 ); ?>;
+function mb(n){ return (Math.round(n / 104857.6) / 10) + ' MB'; }
 // Fresh nonce in case the page was cached
 fetch(AJAX + '?action=nab_get_nonce&type=nab_support_action', { credentials: 'same-origin' })
   .then(function(r){ return r.json(); }).then(function(d){ if (d.success && d.data.nonce) NONCE = d.data.nonce; }).catch(function(){});
 
 function $(id){ return document.getElementById(id); }
 function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-function call(action, data){
-  var body = new URLSearchParams(data || {}); body.append('action', action); body.append('nonce', NONCE);
-  return fetch(AJAX, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString() })
+function call(action, data, files){
+  var body = new FormData();
+  Object.keys(data || {}).forEach(function(k){ body.append(k, data[k]); });
+  (files || []).forEach(function(f){ body.append('files[]', f); });
+  body.append('action', action); body.append('nonce', NONCE);
+  return fetch(AJAX, { method: 'POST', credentials: 'same-origin', body: body })
     .then(function(r){ return r.json(); }, function(){ throw new Error('Connection problem. Please check your internet and try again.'); })
     .then(function(j){ if (j && j.success) return j.data; throw new Error((j && j.data && j.data.message) || 'Something went wrong. Please try again.'); });
+}
+// Files picked for a message (the server checks again)
+function picker(inputId){
+  var input = $(inputId), list = $(inputId + 'List'), picked = [], api = {};
+  function draw(){
+    list.textContent = '';
+    picked.forEach(function(f, i){
+      var c = el('span', 'nab-attach-chip', f.name), x = el('button', null, '\u00d7');
+      x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + f.name);
+      x.addEventListener('click', function(){ picked.splice(i, 1); draw(); });
+      c.appendChild(x); list.appendChild(c);
+    });
+  }
+  input.addEventListener('change', function(){
+    var all = picked.concat(Array.prototype.slice.call(input.files)); input.value = '';
+    api.error = '';
+    if (all.length > 5) api.error = 'Please attach up to 5 files at a time.';
+    var total = 0;
+    all.forEach(function(f){ total += f.size; if (!api.error && f.size > MAXF) api.error = '"' + f.name + '" is bigger than ' + mb(MAXF) + '. Please send a smaller file or a photo of the page that matters.'; });
+    if (!api.error && total > MAXT - 65536) api.error = 'Together these files are bigger than ' + mb(MAXT) + '. Please send fewer or smaller files, and the rest in another reply.';
+    if (api.error && api.onError) { api.onError(api.error); return; }
+    picked = all; draw(); if (api.onOk) api.onOk();
+  });
+  api.files = function(){ return picked.slice(); };
+  api.clear = function(){ picked = []; draw(); };
+  return api;
+}
+var newFiles = picker('nabSfFiles'), replyFiles = picker('nabTvFiles');
+newFiles.onError = function(m){ var e = $('nabSfError'); e.textContent = m; e.style.display = 'block'; };
+replyFiles.onError = function(m){ var e = $('nabTvError'); e.textContent = m; e.style.display = 'block'; };
+newFiles.onOk = function(){ $('nabSfError').style.display = 'none'; };
+replyFiles.onOk = function(){ $('nabTvError').style.display = 'none'; };
+function fileLinks(files){
+  var wrap = el('div', 'nab-tv-files');
+  files.forEach(function(f){
+    var a = el('a', f.image ? 'nab-tv-thumb' : 'nab-tv-file'); a.href = f.url; a.target = '_blank'; a.rel = 'noopener';
+    if (f.image) { var img = new Image(); img.src = f.url; img.alt = f.name; img.loading = 'lazy'; a.title = f.name; a.appendChild(img); }
+    else { a.appendChild(el('b', null, f.name)); a.appendChild(el('span', null, f.size)); }
+    wrap.appendChild(a);
+  });
+  return wrap;
 }
 var BADGE = { open: 'nab-badge-open', pending: 'nab-badge-pending', resolved: 'nab-badge-resolved', closed: 'nab-badge-closed' };
 
@@ -238,7 +302,8 @@ $('nabSupportForm').addEventListener('submit', function(e){
   err.style.display = 'none';
   if (!f.first || !f.email || !f.category || !f.subject || !f.message) { err.textContent = 'Please fill in all fields.'; err.style.display = 'block'; return; }
   btn.disabled = true; btn.textContent = 'Sending…';
-  call('nab_support_submit', f).then(function(d){
+  call('nab_support_submit', f, newFiles.files()).then(function(d){
+    newFiles.clear();
     $('nabSupportForm').style.display = 'none';
     $('nabSfTicketId').textContent = d.ticket_id ? 'Ticket #' + d.ticket_id : (d.message || 'Request sent');
     $('nabSfSuccess').style.display = 'block';
@@ -284,7 +349,9 @@ function renderTicket(t){
   t.thread.forEach(function(m){
     var box = el('div', 'nab-tv-msg' + (m.mine ? '' : ' team')), meta = el('div', 'nab-tv-meta');
     meta.appendChild(el('b', null, m.from)); meta.appendChild(document.createTextNode(m.when));
-    box.appendChild(meta); box.appendChild(el('div', 'nab-tv-text', m.text)); th.appendChild(box);
+    box.appendChild(meta); if (m.text) box.appendChild(el('div', 'nab-tv-text', m.text));
+    if (m.files && m.files.length) box.appendChild(fileLinks(m.files));
+    th.appendChild(box);
   });
   $('nabTvReply').hidden = !t.canReply; $('nabTvClosed').hidden = t.canReply;
   $('nabTvText').placeholder = t.status === 'resolved' ? 'Still need help? Write here and the ticket opens again.' : 'Write your message to our team';
@@ -300,9 +367,9 @@ $('nabTvReply').addEventListener('submit', function(e){
   e.preventDefault();
   var text = $('nabTvText').value.trim(), btn = $('nabTvSend'), err = $('nabTvError');
   err.style.display = 'none';
-  if (!text) { err.textContent = 'Please write your message.'; err.style.display = 'block'; return; }
+  if (!text && !replyFiles.files().length) { err.textContent = 'Please write your message.'; err.style.display = 'block'; return; }
   btn.disabled = true; btn.textContent = 'Sending…';
-  call('nab_support_reply', { num: current, text: text }).then(function(d){ $('nabTvText').value = ''; renderTicket(d.ticket); })
+  call('nab_support_reply', { num: current, text: text }, replyFiles.files()).then(function(d){ $('nabTvText').value = ''; replyFiles.clear(); renderTicket(d.ticket); })
     .catch(function(er){ err.textContent = er.message; err.style.display = 'block'; })
     .then(function(){ btn.disabled = false; btn.textContent = 'Send reply'; });
 });

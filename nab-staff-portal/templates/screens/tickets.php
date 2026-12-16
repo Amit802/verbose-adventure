@@ -34,6 +34,7 @@ $email = sanitize_email( wp_unslash( $_GET['email'] ?? '' ) );
       <label class="f">Priority<select class="in" name="priority"><?php foreach ( nab_staff_ticket_priorities() as $k => $l ) : ?><option value="<?php echo esc_attr( $k ); ?>"<?php selected( $k, 'normal' ); ?>><?php echo esc_html( $l ); ?></option><?php endforeach; ?></select></label>
     </div>
     <label class="f">What the member asked<textarea class="in" name="message" maxlength="20000" style="min-height:110px" required></textarea></label>
+    <label class="f">Files (optional, up to 5, 10 MB each)<input class="in" type="file" name="files[]" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx,.xls,.xlsx,.csv,.txt"></label>
     <label class="check"><input type="checkbox" name="mine" value="1" checked> Assign to me</label>
     <div class="row" style="margin-top:12px"><button class="btn primary" type="submit">Create ticket</button><button class="btn" type="button" id="cancelTicket">Cancel</button><span class="form-msg" id="newTicketMsg" role="status"></span></div>
   </form>

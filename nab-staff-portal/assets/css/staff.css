@@ -311,3 +311,17 @@ textarea.in.note-in{background:#FFFBEB;border-color:#F5D9A8}
 .check{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;color:var(--text-2)}
 .ttable tbody tr[data-url]{cursor:pointer}
 a.chip{text-decoration:none}
+
+/* v2.1 Files on tickets */
+.attach-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+.attach-btn{cursor:pointer}
+.attach-list{display:flex;gap:6px;flex-wrap:wrap}
+.attach-chip{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;background:var(--brand-soft);color:var(--text);border-radius:999px;padding:4px 6px 4px 10px}
+.attach-chip button{border:none;background:none;cursor:pointer;color:var(--text-2);font-size:15px;line-height:1;padding:0 4px}
+.files{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.file-link{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 12px;font-size:13px;font-weight:600;color:var(--brand);text-decoration:none;max-width:100%}
+.file-link span{color:var(--text-3);font-weight:500;font-size:12px}
+.file-link{box-sizing:border-box}
+.file-link b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px;font-weight:650;min-width:0}
+.file-thumb{display:block;border-radius:10px;overflow:hidden;border:1px solid var(--line);line-height:0}
+.file-thumb img{max-width:180px;max-height:140px;object-fit:cover}

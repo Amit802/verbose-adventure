@@ -42,6 +42,7 @@ $sources = [ 'portal' => 'From the member portal', 'collection' => 'Collection A
         </div>
         <div class="err-box" id="tErr" hidden></div>
         <textarea class="in" id="tText" placeholder="Write your reply to <?php echo esc_attr( strtok( $t['name'], ' ' ) ?: 'the member' ); ?>"></textarea>
+        <div class="attach-row"><label class="btn small attach-btn"><?php echo nab_staff_icon( 'clip', 15 ); ?>Attach files<input type="file" id="tFiles" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx,.xls,.xlsx,.csv,.txt" hidden></label><span class="attach-list" id="tFileList"></span></div>
         <div class="row" style="justify-content:space-between;margin-top:12px">
           <div class="row">
             <button class="btn" type="button" id="tSuggest"><?php echo nab_staff_icon( 'spark', 16 ); ?>Suggest a reply</button>

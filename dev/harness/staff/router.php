@@ -5,7 +5,7 @@ if ( strpos( $uri, '/plug/' ) === 0 ) { $f = $P . substr( $uri, 5 ); $t = [ 'css
 if ( strpos( $uri, '/fx/' ) === 0 ) { $f = __DIR__ . '/fixtures/' . basename( $uri ); if ( is_file( $f ) ) { header( 'Content-Type: ' . ( substr( $f, -4 ) === '.svg' ? 'image/svg+xml' : 'image/png' ) ); readfile( $f ); } return true; }
 if ( strpos( $uri, '/up/' ) === 0 ) { $f = __DIR__ . '/uploads/' . substr( $uri, 4 ); if ( is_file( $f ) && strpos( realpath( $f ), __DIR__ . '/uploads/nab-staff-brand/' ) === 0 ) { header( 'Content-Type: image/png' ); readfile( $f ); } else http_response_code( 404 ); return true; }
 if ( $uri === '/login' ) { setcookie( 'as', (string) (int) ( $_GET['as'] ?? 0 ), 0, '/' ); header( 'Location: /staff/' . ( $_GET['to'] ?? '' ) ); return true; }
-if ( $uri === '/reset' ) { @unlink( __DIR__ . '/state.json' ); array_map( 'unlink', array_merge( glob( __DIR__ . '/uploads/nab-staff-docs/*' ) ?: [], glob( __DIR__ . '/uploads/nab-staff-brand/*' ) ?: [] ) ); echo 'ok'; return true; }
+if ( $uri === '/reset' ) { @unlink( __DIR__ . '/state.json' ); array_map( 'unlink', array_filter( array_merge( glob( __DIR__ . '/uploads/nab-staff-docs/*' ) ?: [], glob( __DIR__ . '/uploads/nab-staff-docs/tickets/*' ) ?: [], glob( __DIR__ . '/uploads/nab-staff-brand/*' ) ?: [] ), 'is_file' ) ); echo 'ok'; return true; }
 require __DIR__ . '/wp.php';
 if ( ! $GLOBALS['S'] ) { require __DIR__ . '/seed.php'; save_state(); }
 require $P . '/nab-staff-portal.php';

@@ -121,3 +121,4 @@ function wp_doing_ajax(){return false;} function add_users_page(){}
 function remove_action( $h, $cb, $p = 10 ) { return true; } function remove_filter( $h, $cb, $p = 10 ) { return true; }
 function mysql2date( $f, $d ) { return date( $f, strtotime( $d ) ); }
 function absint( $n ) { return abs( (int) $n ); }
+function wp_max_upload_size() { return 8 * 1024 * 1024; }

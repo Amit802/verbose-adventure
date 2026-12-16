@@ -27,6 +27,24 @@ function post(task, data) {
 }
 function show(node, on) { if (node) node.hidden = !on; }
 function badge(text, tone) { return el('span', 'badge ' + (tone || ''), text); }
+function fileList(files) {
+  var wrap = el('div', 'files');
+  (files || []).forEach(function (f) {
+    var a = el('a', f.image ? 'file-thumb' : 'file-link'); a.href = f.url; a.target = '_blank'; a.rel = 'noopener';
+    if (f.image) { var img = new Image(); img.src = f.url; img.alt = f.name; img.loading = 'lazy'; a.title = f.name + ' (' + f.size + ')'; a.appendChild(img); }
+    else { a.appendChild(el('b', null, f.name)); a.appendChild(el('span', null, f.size)); }
+    wrap.appendChild(a);
+  });
+  return wrap;
+}
+/* Files picked for a message: max 5, 10 MB each (the server checks again). */
+function checkFiles(files) {
+  var maxF = CFG.fileMax || 10485760, maxT = CFG.postMax || maxF, total = 0, mb = function (n) { return (Math.round(n / 104857.6) / 10) + ' MB'; };
+  if (files.length > 5) return 'Please attach up to 5 files at a time.';
+  for (var i = 0; i < files.length; i++) { total += files[i].size; if (files[i].size > maxF) return '"' + files[i].name + '" is bigger than ' + mb(maxF) + '.'; }
+  if (total > maxT - 65536) return 'Together these files are bigger than ' + mb(maxT) + ' (the website limit). Send fewer files, and the rest in another message.';
+  return '';
+}
 function initials(name) { var p = String(name || '').trim().split(/\s+/); return ((p[0] || '').charAt(0) + (p[1] || '').charAt(0)).toUpperCase() || '?'; }
 
 /* ── Reply Assistant ─────────────────────────────────────── */
@@ -530,7 +548,10 @@ if ($('s-tickets')) {
   $('newTicket').addEventListener('click', function () { show(nb, true); nb.elements.email.focus(); });
   $('cancelTicket').addEventListener('click', function () { show(nb, false); });
   nb.addEventListener('submit', function (e) {
-    e.preventDefault(); var btn = nb.querySelector('[type=submit]'); btn.disabled = true; $('newTicketMsg').textContent = 'Creating…';
+    e.preventDefault(); var btn = nb.querySelector('[type=submit]');
+    var bad = checkFiles(nb.elements['files[]'] ? nb.elements['files[]'].files : []);
+    if (bad) { $('newTicketMsg').textContent = bad; return; }
+    btn.disabled = true; $('newTicketMsg').textContent = 'Creating…';
     post('ticket_create', new FormData(nb)).then(function (d) { location.href = d.url; })
       .catch(function (er) { $('newTicketMsg').textContent = er.message; btn.disabled = false; });
   });
@@ -562,7 +583,9 @@ if ($('tThread') && window.NABSTAFF_TICKET) {
       row.appendChild(el('div', 'av sm', m.init));
       var b = el('div', 'bubble'), meta = el('div', 'meta');
       meta.appendChild(el('b', null, m.name)); meta.appendChild(el('span', null, (m.t === 'note' ? 'Internal note · ' : (m.t === 'staff' ? 'Reply · ' : '')) + m.when));
-      b.appendChild(meta); b.appendChild(el('div', 'text', m.text)); row.appendChild(b); box.appendChild(row);
+      b.appendChild(meta); if (m.text) b.appendChild(el('div', 'text', m.text));
+      if (m.files && m.files.length) b.appendChild(fileList(m.files));
+      row.appendChild(b); box.appendChild(row);
     });
     var badgeEl = $('tStatusBadge'); badgeEl.textContent = t.statusLabel; badgeEl.className = 'badge ' + t.tone;
     $('tTopicTag').textContent = t.category;
@@ -571,9 +594,23 @@ if ($('tThread') && window.NABSTAFF_TICKET) {
     document.querySelectorAll('#s-ticket select[data-field]').forEach(function (s) { s.value = String(t[s.dataset.field]); s.disabled = false; });
   }
   renderTicket(TK.ticket);
+  var picked = [];
+  function drawPicked() {
+    var l = $('tFileList'); l.textContent = '';
+    picked.forEach(function (f, i) {
+      var c = el('span', 'attach-chip', f.name), x = el('button', null, '\u00d7'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + f.name);
+      x.addEventListener('click', function () { picked.splice(i, 1); drawPicked(); }); c.appendChild(x); l.appendChild(c);
+    });
+  }
+  $('tFiles').addEventListener('change', function () {
+    var all = picked.concat(Array.prototype.slice.call(this.files)), bad = checkFiles(all);
+    this.value = '';
+    if (bad) { tMsg(bad, false); return; }
+    picked = all; drawPicked(); tMsg('', true);
+  });
   function tMsg(text, good) { var m = $('tMsg'); m.textContent = text; m.className = 'form-msg ' + (good ? 'good' : 'bad'); }
   function update(field, value) {
-    return post('ticket_update', { id: TK.ticket.id, field: field, value: value }).then(function (d) { renderTicket(d.ticket); }).catch(function (e) { tMsg(e.message, false); renderTicket(TK.ticket); });
+    return post('ticket_update', { id: TK.ticket.id, field: field, value: value }).then(function (d) { renderTicket(d.ticket); if (d.message) tMsg(d.message, true); }).catch(function (e) { tMsg(e.message, false); renderTicket(TK.ticket); });
   }
   document.querySelectorAll('#s-ticket select[data-field]').forEach(function (s) {
     s.addEventListener('change', function () { s.disabled = true; update(s.dataset.field, s.value); });
@@ -596,12 +633,14 @@ if ($('tThread') && window.NABSTAFF_TICKET) {
   });
   $('tSend').addEventListener('click', function () {
     var text = $('tText').value.trim(), b = this;
-    if (!text) { tMsg(mode === 'note' ? 'Write the note first.' : 'Write the reply first.', false); return; }
+    if (!text && !picked.length) { tMsg(mode === 'note' ? 'Write the note first.' : 'Write the reply first.', false); return; }
     if (mode === 'reply' && aiReply && text === aiReply.trim() && !confirm('You haven\'t changed the AI suggestion. Send it as it is?')) return;
     b.disabled = true; tMsg(mode === 'note' ? 'Saving…' : 'Sending…', true);
-    var data = { id: TK.ticket.id, text: text }; if (mode === 'reply') data.after = $('tAfter').value;
+    var data = new FormData(); data.append('id', TK.ticket.id); data.append('text', text);
+    if (mode === 'reply') data.append('after', $('tAfter').value);
+    picked.forEach(function (f) { data.append('files[]', f); });
     post(mode === 'note' ? 'ticket_note' : 'ticket_reply', data).then(function (d) {
-      renderTicket(d.ticket); $('tText').value = ''; aiReply = ''; show($('tAi'), false); tMsg(d.message, true);
+      renderTicket(d.ticket); $('tText').value = ''; picked = []; drawPicked(); aiReply = ''; show($('tAi'), false); tMsg(d.message, true);
       var th = $('tThread'); th.lastChild && th.lastChild.scrollIntoView({ block: 'nearest' });
     }).catch(function (e) { tMsg(e.message, false); }).then(function () { b.disabled = false; });
   });

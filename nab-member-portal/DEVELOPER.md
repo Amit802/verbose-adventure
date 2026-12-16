@@ -135,6 +135,8 @@ This is the full list the client has asked for, in the order it will be built, w
 
 Freshdesk is removed (client's decision). The Support Center (`templates/page-nab-support.php`) and Collection Assistance open tickets in the NAB Staff Portal plugin through `inc/support.php` (AJAX `nab_support_submit`, `nab_support_tickets`, `nab_support_ticket`, `nab_support_reply`; nonce `nab_support_action`). Members see their tickets, the team's replies and can answer; `?ticket=1001` opens one ticket (the emails link there). The team's side is documented in `nab-staff-portal/DEVELOPER.md`. If the staff portal plugin is switched off, new requests are emailed to admin@nabsolutions.ca. The Freshdesk ACF tab, `nab_freshdesk_config()` and the Freshdesk API key that was written in the code are gone; old Freshdesk tickets stay in the Freshdesk account.
 
+v1.29.0 (with Staff Portal v2.1.0): members can attach files (proof of charges, redacted bank statements, screenshots) on a new ticket and on replies: "Attach files" under the message, up to 5 files, 10 MB each, sent as `files[]`. The staff portal checks and stores them (`nab-staff-portal/inc/ticket-files.php`); the thread shows photos as thumbnails and other files as links. Members also get an email and a bell notification when their ticket is resolved or closed. New icon `paperclip`.
+
 v1.28.0 is v1.26.2 (Card Rewards Checker, smaller zip, no 30-day notice line) plus these tickets. v1.24.0 to v1.27.0 were built on two branches at once; 1.24.0 was used twice (Card Rewards Checker, and the first build of this ticket system) and 1.27.0 was another ticket build that was never installed. Only use 1.28.0 or later.
 
 ## Plugin size (v1.26.2)

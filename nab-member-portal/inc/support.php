@@ -14,6 +14,10 @@
  *   nab_support_ticket   one ticket with the conversation
  *   nab_support_reply    the member answers on a ticket
  *
+ * v1.29.0: members can attach files (proof of charges, redacted statements,
+ * screenshots) when they open a ticket or reply: field files[], up to 5,
+ * 10 MB each. Checked and stored by the staff portal (inc/ticket-files.php).
+ *
  * @package NAB_Member_Portal
  * @since   1.24.0
  */
@@ -62,7 +66,13 @@ add_action( 'wp_ajax_nab_support_submit', function () {
         wp_send_json_success( [ 'ticket_id' => 0, 'message' => 'Request sent. Our team will reply by email within 1 to 2 business days.' ] );
     }
 
+    $up = function_exists( 'nab_staff_ticket_take_files' ) ? nab_staff_ticket_take_files() : [ 'files' => [] ];
+    if ( isset( $up['error'] ) ) {
+        set_transient( $key, max( 0, (int) get_transient( $key ) - 1 ), HOUR_IN_SECONDS );
+        wp_send_json_error( [ 'message' => $up['error'] ] );
+    }
     $r = nab_staff_ticket_create( [
+        'files' => $up['files'],
         'email' => $email, 'name' => trim( "$first $last" ), 'subject' => $subject, 'message' => $message,
         'category' => $category, 'priority' => 'normal', 'member' => $uid, 'source' => 'portal',
     ] );
@@ -91,7 +101,7 @@ add_action( 'wp_ajax_nab_support_ticket', function () {
 add_action( 'wp_ajax_nab_support_reply', function () {
     $uid = nab_support_check();
     if ( ! nab_support_ready() ) wp_send_json_error( [ 'message' => 'Replies can\'t be sent right now. Please email us.' ] );
-    $r = nab_staff_ticket_member_reply( $uid, absint( $_POST['num'] ?? 0 ), wp_unslash( $_POST['text'] ?? '' ) );
+    $r = nab_staff_ticket_member_reply( $uid, absint( $_POST['num'] ?? 0 ), wp_unslash( $_POST['text'] ?? '' ), true );
     if ( isset( $r['error'] ) ) wp_send_json_error( [ 'message' => $r['error'] ] );
     wp_send_json_success( $r );
 } );
